@@ -5,6 +5,8 @@
     "modules/sonia-prime",
     "modules/numetron/include",
     "modules/dataforge/include",
+    "Otok/*/include",
+    "modules/sonia-prime/third_party/lexertl14/include",
     "vcpkg_installed/x64-windows-cpp23/include"
   ],
   "preprocessor_defs": [

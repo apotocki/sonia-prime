@@ -111,7 +111,9 @@ public:
     void async_cancel();
     void cancel();
 
-    void final_cancel();
+    // the view is freed (efs_service::free_view_model, close): queued operations are dropped; a view running work of
+    // its own outside do_serialised_op stops it too (file_content_view: its algorithm run)
+    virtual void final_cancel();
 
     template <typename F>
     void post(F&& f);

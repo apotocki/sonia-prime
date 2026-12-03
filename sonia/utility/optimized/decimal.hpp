@@ -85,6 +85,9 @@ public:
         size_t total_limbs = self_size_in_limbs() + this->allocated_size;
         LimbT* ptr = alloc_traits_t::allocate(alloc, total_limbs);
         optimized_decimal* self = new (ptr) optimized_decimal{ alloc };
+        // the holder's cookie (a json_value's type) lives here for a pointer: the copy keeps it, or a copied number
+        // longer than the inline mantissa (2^48 and more) read as null
+        self->service_cookie() = this->service_cookie();
         static_cast<numetron::detail::decimal_data&>(*self) = static_cast<numetron::detail::decimal_data const&>(*this);
         LimbT const* src_limbs = reinterpret_cast<LimbT const*>(this) + self_size_in_limbs();
         LimbT* dst_limbs = ptr + self_size_in_limbs();

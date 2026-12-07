@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <cassert>
 #include <boost/assert.hpp>
 
 #include "sonia/fibers/context.hpp"
@@ -39,8 +40,9 @@ public:
     mutex() = default;
 
     ~mutex() {
-        BOOST_ASSERT( nullptr == owner_);
-        BOOST_ASSERT( wait_queue_.empty() );
+        // assert, not BOOST_ASSERT: sonia's BOOST_ASSERT throws (assert_handler.cpp), a destructor never throws
+        assert( nullptr == owner_);
+        assert( wait_queue_.empty() );
     }
 
     mutex( mutex const&) = delete;

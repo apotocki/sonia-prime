@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <cassert>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -51,7 +52,8 @@ public:
     condition_variable_any() = default;
 
     ~condition_variable_any() {
-        BOOST_ASSERT( wait_queue_.empty() );
+        // assert, not BOOST_ASSERT: sonia's BOOST_ASSERT throws (assert_handler.cpp), a destructor never throws
+        assert( wait_queue_.empty() );
     }
 
     condition_variable_any( condition_variable_any const&) = delete;

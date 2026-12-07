@@ -4,6 +4,7 @@
 //    (See accompanying file LICENSE_1_0.txt or copy at
 //          http://www.boost.org/LICENSE_1_0.txt)
 #include "sonia/config.hpp"
+#include <cassert>
 #include "sonia/fibers/scheduler.hpp"
 
 #include <chrono>
@@ -106,22 +107,23 @@ scheduler::scheduler() noexcept :
 }
 
 scheduler::~scheduler() {
-    BOOST_ASSERT( nullptr != main_ctx_);
-    BOOST_ASSERT( nullptr != dispatcher_ctx_.get() );
-    BOOST_ASSERT( context::active() == main_ctx_);
+    // assert, not BOOST_ASSERT: sonia's BOOST_ASSERT throws (assert_handler.cpp), a destructor never throws
+    assert( nullptr != main_ctx_);
+    assert( nullptr != dispatcher_ctx_.get() );
+    assert( context::active() == main_ctx_);
     // signal dispatcher-context termination
     shutdown_ = true;
     // resume pending fibers
     // by joining dispatcher-context
     dispatcher_ctx_->join();
     // no context' in worker-queue
-    //BOOST_ASSERT( worker_queue_.empty() );
-    BOOST_ASSERT( terminated_queue_.empty() );
-    BOOST_ASSERT( sleep_queue_.empty() );
+    //assert( worker_queue_.empty() );
+    assert( terminated_queue_.empty() );
+    assert( sleep_queue_.empty() );
     // set active context to nullptr
     context::reset_active();
     // deallocate dispatcher-context
-    BOOST_ASSERT( ! dispatcher_ctx_->ready_is_linked() );
+    assert( ! dispatcher_ctx_->ready_is_linked() );
     dispatcher_ctx_.reset();
     // set main-context to nullptr
     main_ctx_ = nullptr;

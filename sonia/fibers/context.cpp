@@ -4,6 +4,7 @@
 //    (See accompanying file LICENSE_1_0.txt or copy at
 //          http://www.boost.org/LICENSE_1_0.txt)
 #include "sonia/config.hpp"
+#include <cassert>
 #include "sonia/fibers/context.hpp"
 
 #include <cstdlib>
@@ -95,25 +96,26 @@ context::reset_active() noexcept {
 }
 
 context::~context() {
+    // assert, not BOOST_ASSERT: sonia's BOOST_ASSERT throws (assert_handler.cpp), a destructor never throws
     // protect for concurrent access
     std::unique_lock< detail::spinlock > lk{ splk_ };
-    BOOST_ASSERT( ! ready_is_linked() );
-    BOOST_ASSERT( ! remote_ready_is_linked() );
-    BOOST_ASSERT( ! sleep_is_linked() );
-    BOOST_ASSERT( ! wait_is_linked() );
+    assert( ! ready_is_linked() );
+    assert( ! remote_ready_is_linked() );
+    assert( ! sleep_is_linked() );
+    assert( ! wait_is_linked() );
     if ( is_context( type::dispatcher_context) ) {
         // dispatcher-context is resumed by main-context
         // while the scheduler is deconstructed
-#ifdef BOOST_DISABLE_ASSERTS
+#ifdef NDEBUG
         wait_queue_.pop_front();
 #else
         context * ctx = & wait_queue_.front();
         wait_queue_.pop_front();
-        BOOST_ASSERT( ctx->is_context( type::main_context) );
-        BOOST_ASSERT( nullptr == active() );
+        assert( ctx->is_context( type::main_context) );
+        assert( nullptr == active() );
 #endif
     }
-    BOOST_ASSERT( wait_queue_.empty() );
+    assert( wait_queue_.empty() );
     delete properties_;
 
     // my fix 24.11.2021

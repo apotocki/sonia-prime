@@ -313,11 +313,23 @@ void normilize_json_string_aux(InputIteratorT& it, InputIteratorT const& eit, Ou
     case 'n':  *oit = '\n'; break;
     case 'r':  *oit = '\r'; break;
     case 't':  *oit = '\t'; break;
-    case 'e': {
+    case 'u': {
+        // \uXXXX: a UTF-16 code unit; a high surrogate must be followed by \uXXXX with the low one
         uint32_t utf32char;
         if (!hexinteger(it, eit, 4, 4, utf32char)) throw exception("found wrong \\uXXXX character");
-        to_utf8(utf32char, oit);
-        break;
+        if (utf32char >= 0xD800 && utf32char <= 0xDBFF) {
+            uint32_t low;
+            if (it == eit || *it != '\\') throw exception("a high surrogate \\uXXXX without the low one");
+            ++it;
+            if (it == eit || *it != 'u') throw exception("a high surrogate \\uXXXX without the low one");
+            ++it;
+            if (!hexinteger(it, eit, 4, 4, low) || low < 0xDC00 || low > 0xDFFF) throw exception("a high surrogate \\uXXXX without the low one");
+            utf32char = 0x10000 + ((utf32char - 0xD800) << 10) + (low - 0xDC00);
+        } else if (utf32char >= 0xDC00 && utf32char <= 0xDFFF) {
+            throw exception("a low surrogate \\uXXXX without the high one");
+        }
+        to_utf8(utf32char, oit); // advances oit itself
+        return;
     }
     default:
         throw exception("unexpected string character");
@@ -337,6 +349,38 @@ void normilize_json_string(InputIteratorT it, InputIteratorT const& eit, OutputI
             normilize_json_string_aux(it, eit, oit);
         }
     }
+}
+
+// The inverse of normilize_json_string: the text of a JSON string literal's inside (no quotes) for
+// the bytes [it, eit). `"` and `\` are escaped, the control characters U+0000..U+001F written as
+// \b \f \n \r \t or \u00XX; every other byte (UTF-8 sequences included) is copied as is.
+template <typename InputIteratorT, typename OutputIteratorT>
+OutputIteratorT escape_json_string(InputIteratorT it, InputIteratorT const& eit, OutputIteratorT oit)
+{
+    static constexpr char hex[] = "0123456789abcdef";
+    for (; it != eit; ++it) {
+        char c = *it;
+        char esc = 0;
+        switch (c) {
+        case '"':  esc = '"'; break;
+        case '\\': esc = '\\'; break;
+        case '\b': esc = 'b'; break;
+        case '\f': esc = 'f'; break;
+        case '\n': esc = 'n'; break;
+        case '\r': esc = 'r'; break;
+        case '\t': esc = 't'; break;
+        default:
+            if (static_cast<unsigned char>(c) < 0x20) {
+                for (char e : { '\\', 'u', '0', '0', hex[(c >> 4) & 0xf], hex[c & 0xf] }) { *oit = e; ++oit; }
+            } else {
+                *oit = c; ++oit;
+            }
+            continue;
+        }
+        *oit = '\\'; ++oit;
+        *oit = esc; ++oit;
+    }
+    return oit;
 }
 
 template <

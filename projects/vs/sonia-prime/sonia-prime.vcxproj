@@ -169,6 +169,10 @@
     <ClInclude Include="..\..\..\sonia\services\type_registry.hpp" />
     <ClInclude Include="..\..\..\sonia\utility\invocation\invocation.hpp" />
   </ItemGroup>
+  <PropertyGroup>
+    <!-- the products of Otok/ this project links (Otok/otok.targets): their libraries by the configuration, never by file name -->
+    <OtokProducts>ZLIB;ICU</OtokProducts>
+  </PropertyGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>15.0</VCProjectVersion>
     <ProjectGuid>{AA72585C-37C3-430C-8E09-634F201BD396}</ProjectGuid>
@@ -268,7 +272,7 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>zd.lib;icuucd.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
@@ -352,7 +356,7 @@
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalLibraryDirectories>$(SolutionDir)tpls\icu\lib64</AdditionalLibraryDirectories>
-      <AdditionalDependencies>$(OtokZlibLib);icuuc.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

@@ -117,6 +117,11 @@ jobs:
       - uses: ./.github/actions/install-otok
         with:
           cache: ${{ matrix.target }}
+          # otok's shared build cache: the jobs read it and push what they build and download; its URL and token are
+          # the secrets OTOK_CACHE_URL and OTOK_CACHE_WRITE_TOKEN of the repository
+          build-cache: ${{ secrets.OTOK_CACHE_URL }}
+          build-cache-token: ${{ secrets.OTOK_CACHE_WRITE_TOKEN }}
+          build-cache-push: 'true'
 
       - name: Android NDK
         if: matrix.target == 'android'
@@ -254,6 +259,11 @@ jobs:
       - uses: ./master/.github/actions/install-otok
         with:
           cache: ${{ matrix.target }}
+          # otok's shared build cache: the jobs read it and push what they build and download; its URL and token are
+          # the secrets OTOK_CACHE_URL and OTOK_CACHE_WRITE_TOKEN of the repository
+          build-cache: ${{ secrets.OTOK_CACHE_URL }}
+          build-cache-token: ${{ secrets.OTOK_CACHE_WRITE_TOKEN }}
+          build-cache-push: 'true'
 
       - name: Android NDK
         if: matrix.target == 'android'

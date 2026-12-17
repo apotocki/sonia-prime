@@ -37,11 +37,11 @@ default = false
 doc = "The headers alone, nothing built: for a static library compiled against them (annium's) whose consumer links the core of sonia-prime itself. The product SoniaPrimeCore is not there."
 
 # the headers include Boost's, numetron's (with the defines of its product), dataforge's and lexertl's (the JSON, XML and
-# template parsers); the core links Boost's libraries, SoniaPrimeTests Boost.Test's
+# template parsers); the core links Boost's libraries
 [deps.boost]
 version = "~> 1.92"
 default-recipe = "apotocki/boost"
-requires-options = { libraries = ["context", "log", "program_options", "serialization", "test", "thread"] }
+requires-options = { libraries = ["context", "log", "program_options", "serialization", "thread"] }
 
 [deps.numetron]
 version = "~> 0.1.2"
@@ -80,22 +80,6 @@ defines = ["SONIA_PRIME_STATIC"]
 # picked); no data collected
 apple = { privacy-manifest = "PrivacyInfo.xcprivacy" }
 
-# the Boost.Test runner of sonia's tests (applied/tests_external.cpp, whose header applied/tests_external.hpp is in
-# SoniaPrime): run_tests, for a test program whose test cases register themselves (BOOST_AUTO_TEST_CASE); the consumer
-# links Boost.Test (unit_test_framework) and SoniaPrimeCore beside it
-[[product]]
-name = "SoniaPrimeTests"
-libraries = ["sonia-prime-tests"]
-headers = false
-depends = ["SoniaPrime"]
-when = { not = { option = "headers-only" } }
-defines = ["SONIA_PRIME_STATIC"]
-
-# the main of such a test program (applied/tests_main.cpp), which runs run_tests; apart from SoniaPrimeTests, for a
-# Boost.Test that brings a main of its own (its static library where BOOST_TEST_DYN_LINK is not defined)
-[[product]]
-name = "SoniaPrimeTestsMain"
-libraries = ["sonia-prime-tests-main"]
-headers = false
-depends = ["SoniaPrimeTests"]
-when = { not = { option = "headers-only" } }
+# No Boost.Test runner here (SoniaPrimeTests, SoniaPrimeTestsMain of the other variants): Xcode links the archives of
+# an app into one image, where its run_tests and main would meet the init_unit_test_suite and main of Boost.Test's own
+# libraries (test_exec_monitor, prg_exec_monitor; otok-toml.md 4.5); a test program on macOS takes Boost.Test's main.

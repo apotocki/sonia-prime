@@ -73,11 +73,16 @@ else()
 endif()
 
 add_library(sonia-prime STATIC ${SOURCES})
-add_library(sonia-prime-tests STATIC ${S}/applied/tests_external.cpp)
-add_library(sonia-prime-tests-main STATIC ${S}/applied/tests_main.cpp)
-# the test cases register themselves (BOOST_AUTO_TEST_CASE): no all_tests_registrar() of the consumer's
-target_compile_definitions(sonia-prime-tests PRIVATE AUTO_TEST_REGISTRATION)
-foreach (target sonia-prime sonia-prime-tests sonia-prime-tests-main)
+set(TARGETS sonia-prime)
+# no tests runner on Apple (recipe/apple/recipe.toml): its symbols meet those of Boost.Test's own libraries in an app
+if (NOT APPLE)
+    add_library(sonia-prime-tests STATIC ${S}/applied/tests_external.cpp)
+    add_library(sonia-prime-tests-main STATIC ${S}/applied/tests_main.cpp)
+    # the test cases register themselves (BOOST_AUTO_TEST_CASE): no all_tests_registrar() of the consumer's
+    target_compile_definitions(sonia-prime-tests PRIVATE AUTO_TEST_REGISTRATION)
+    list(APPEND TARGETS sonia-prime-tests sonia-prime-tests-main)
+endif()
+foreach (target ${TARGETS})
     # the checkout's root for build_config.hpp (bundle.cpp, environment.cpp); the dependencies' headers (Boost,
     # numetron, dataforge, lexertl for the JSON parser) from build.lua
     target_include_directories(${target} PRIVATE ${S} ${SONIA_DEPENDENCY_INCLUDES})
@@ -98,4 +103,4 @@ foreach (target sonia-prime sonia-prime-tests sonia-prime-tests-main)
     endif()
 endforeach()
 
-install(TARGETS sonia-prime sonia-prime-tests sonia-prime-tests-main ARCHIVE DESTINATION lib)
+install(TARGETS ${TARGETS} ARCHIVE DESTINATION lib)

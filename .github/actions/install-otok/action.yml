@@ -1,6 +1,8 @@
 # Installs otok on a GitHub-hosted runner and puts it on the PATH: the release's zip on Windows, its static binary on
 # Linux (with bubblewrap, otok's sandbox there), Homebrew's tap on macOS (its keg kept by actions/cache). With
-# `cache`, otok's cache is kept by actions/cache too.
+# `cache`, otok's cache is kept by actions/cache too. With `build-cache` and its token, the shared build cache of otok
+# (otok's config.md 2.3, cache.md 12) serves slices and inputs to every later step of the job, and with
+# `build-cache-push` receives what the job builds and downloads.
 name: Install otok
 description: Installs otok of a release of otok-dev/otok
 inputs:
@@ -12,6 +14,18 @@ inputs:
     description: "A name for otok's cache kept by actions/cache between runs (the target built, say); empty: none"
     required: false
     default: ''
+  build-cache:
+    description: "The URL of otok's shared build cache, e.g. https://otok-cache.example.com; empty: none"
+    required: false
+    default: ''
+  build-cache-token:
+    description: "Its bearer token, one that may write to push; empty (a pull request of a fork, whose runs get no secrets): no shared build cache"
+    required: false
+    default: ''
+  build-cache-push:
+    description: "'true': push the slices and inputs of the job to the shared build cache (the write token), cut into parts of 64M"
+    required: false
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -129,13 +143,42 @@ runs:
         echo "OTOK_CACHE_DIR=$RUNNER_TEMP/otok-cache" >> "$GITHUB_ENV"
 
     # the tool slices (cmake, ninja, make), downloads and recipe trees of earlier runs; a run's first job of a cache name
-    # saves its own, the later ones (publish after build) find it
+    # saves its own, the later ones (publish after build) find it. Generation 2 since the shared build cache: a slice
+    # found here is not pushed to it (only those a job builds are, otok's cache.md 12.3), so the caches of before, whose
+    # Boost, ICU and OpenSSL the store never received, are not restored: the first run builds and pushes them.
     - name: otok's cache kept
       if: inputs.cache != ''
       uses: actions/cache@v6
       with:
         path: ${{ runner.temp }}/otok-cache
-        key: otok-cache-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache }}-${{ steps.otok.outputs.version }}-${{ github.run_id }}
+        key: otok-cache-2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache }}-${{ steps.otok.outputs.version }}-${{ github.run_id }}
         restore-keys: |
-          otok-cache-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache }}-${{ steps.otok.outputs.version }}-
-          otok-cache-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache }}-
+          otok-cache-2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache }}-${{ steps.otok.outputs.version }}-
+          otok-cache-2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache }}-
+
+    # the token goes to the later steps through GITHUB_ENV, masked in the logs as a secret is; otok never writes it
+    # anywhere (cache.md 12.4). Parts of 64M: Cloudflare, in front of the store, refuses request bodies above 100 MB
+    # (cache.md 12.6); readers need no setting, from otok 0.7.15 on.
+    - name: otok's shared build cache
+      if: inputs.build-cache != ''
+      shell: bash
+      env:
+        URL: ${{ inputs.build-cache }}
+        TOKEN: ${{ inputs.build-cache-token }}
+        PUSH: ${{ inputs.build-cache-push }}
+      run: |
+        if [ -z "$TOKEN" ]; then
+            echo "no token for $URL (a pull request of a fork?): no shared build cache"
+            exit 0
+        fi
+        echo "::add-mask::$TOKEN"
+        {
+            echo "OTOK_BUILD_CACHE=$URL"
+            echo "OTOK_BUILD_CACHE_TOKEN=$TOKEN"
+        } >> "$GITHUB_ENV"
+        if [ "$PUSH" = true ]; then
+            { echo "OTOK_BUILD_CACHE_PUSH=$URL"; echo "OTOK_BUILD_CACHE_PART_SIZE=64M"; } >> "$GITHUB_ENV"
+            echo "shared build cache: $URL, read and pushed to"
+        else
+            echo "shared build cache: $URL, read only"
+        fi

@@ -167,6 +167,19 @@ resources = [{ name = "windows_arm64", url = "https://github.com/Kitware/CMake/r
 license = "BSD-3-Clause"
 
 [[tool-package]]
+library = "llvm"
+build-on = ["windows/msvc"]
+recipe = "apotocki/llvm"
+variant = "windows"
+version = "22.1.8"
+revision = 1
+recipe-source = { git = "https://github.com/otok-dev/recipes", commit = "583f45255e43e39d7fce3a9978326aaf081f16a7", path = "recipes/llvm/22.1/windows" }
+recipe-sha256 = "42149114b3fe9eaccae8e2eb28afc9e8ca59e7f476711509b68abadc3d58bf96"
+source = { url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/llvm-project-22.1.8.src.tar.xz", sha256 = "922f1817a0df7b1489272d18134ee0087a8b068828f87ac63b9861b1a9965888" }
+resources = [{ name = "windows_arm64", url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/clang+llvm-22.1.8-aarch64-pc-windows-msvc.tar.xz", sha256 = "de718c58ebbc5f61d58c17b90457fcf42983bc2c4a4aba3e010d108713bfd7f1" }, { name = "windows_x86_64", url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/clang+llvm-22.1.8-x86_64-pc-windows-msvc.tar.xz", sha256 = "d96c2cc1736f4eb7fa43cb9bbdf56d93551a9ae0a9aadb9c99c3c3b2b712a234" }]
+license = "Apache-2.0 WITH LLVM-exception"
+
+[[tool-package]]
 library = "make"
 build-on = ["windows/msvc"]
 recipe = "apotocki/make"
@@ -228,3 +241,16 @@ recipe-sha256 = "0de54fe13628f7f14416164702b9186d52c22ad7c5dcd3df56271672c68f6c2
 source = { url = "https://www.python.org/ftp/python/3.15.3/Python-3.15.3.tar.xz", sha256 = "56662f9aa410e0477977b21dcda5f81884e5e0083c915e7259d2f4ccde4fb1a8" }
 resources = [{ name = "windows_arm64", url = "https://www.python.org/ftp/python/3.15.3/python-3.15.3-embed-arm64.zip", sha256 = "6f31ac98574250e30522ca0e09fce5b1489ac89857b84091c0ec7955afee87d2" }, { name = "windows_x86_64", url = "https://www.python.org/ftp/python/3.15.3/python-3.15.3-embed-amd64.zip", sha256 = "7a81e95e5d28752c0a22b3eb6511738ce22749c78d58785bcd41678477b1be50" }]
 license = "PSF-2.0"
+
+[[tool-package]]
+library = "uv"
+build-on = ["windows/msvc"]
+recipe = "apotocki/uv"
+variant = "windows"
+version = "0.13.9"
+revision = 1
+recipe-source = { git = "https://github.com/otok-dev/recipes", commit = "d38dd9aaf0d5e53879fbba34c4b219ec2db01aab", path = "recipes/uv/0.13/windows" }
+recipe-sha256 = "b090549c1315d925e1340c1d93fa36315c5500e674c80e93e59dccc665469900"
+source = { url = "https://github.com/astral-sh/uv/releases/download/0.13.9/source.tar.gz", sha256 = "9ff3b8467058929c25c6be93805dd14f1ba7f35013edc8146643af0b015231c5" }
+resources = [{ name = "windows_arm64", url = "https://github.com/astral-sh/uv/releases/download/0.13.9/uv-aarch64-pc-windows-msvc.zip", sha256 = "72eed595983a4d7d22d79f21065b0f4479cc7e5c7a89104bb410c8f47559a878" }, { name = "windows_x86_64", url = "https://github.com/astral-sh/uv/releases/download/0.13.9/uv-x86_64-pc-windows-msvc.zip", sha256 = "edd61f7f5728a56cc62455386661860bdfc7bab65872f39b0c25bdcc1d8e1beb" }]
+license = "MIT OR Apache-2.0"

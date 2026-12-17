@@ -126,7 +126,7 @@ void jni_invoker::delete_ref(jobject ref, bool weak) noexcept
 	bool attached = false;
 	jint res = jvm->GetEnv((void**)&penv, JNI_VERSION_1_6);
 	if (res == JNI_EDETACHED) {
-		if (jvm->AttachCurrentThread(&penv, nullptr) != JNI_OK) {
+		if (jvm->AttachCurrentThread((void**)&penv, nullptr) != JNI_OK) {
 			GLOBAL_LOG_ERROR() << "jni_invoker: can't attach the thread to release a Java object reference";
 			return;
 		}

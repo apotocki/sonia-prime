@@ -20,4 +20,11 @@
       <PreprocessorDefinitions>BOOST_LIB_TOOLSET="vc145";%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
   </ItemDefinitionGroup>
+
+  <!--
+    python, uv and llvm of otok.toml ([tool-deps] with `deliver`): OtokTool_python, OtokTool_uv and OtokTool_clang, which
+    sonia-prime-lib.vcxproj runs sonia-pygen with. Imported whenever otok has installed them, in a solution above too;
+    without them here, those of a solution above (its Directory.Build.props, imported first).
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)Otok\tools\otok-tools.props" Condition="Exists('$(MSBuildThisFileDirectory)Otok\tools\otok-tools.props')" />
 </Project>

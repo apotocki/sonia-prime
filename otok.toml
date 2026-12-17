@@ -79,3 +79,26 @@ version = "~> 5.5"
 [deps.jni]
 recipe = "apotocki/jni"
 version = "~> 25.0"
+
+# python and uv for sonia-pygen, which regenerates sonia/utility/lang/vm2.gen.hpp from vm2.hpp when PythonGenPath is set
+# (Directory.Build.local.props): sonia-prime-lib.vcxproj runs `$(OtokTool_uv) run --python $(OtokTool_python)` in
+# sonia-pygen's project, whose pyproject.toml and uv.lock pin its packages (jinja2, the clang bindings), so no Python of
+# the system is used.
+[tool-deps.python]
+recipe = "apotocki/python"
+version = "~> 3.14"
+deliver = true
+
+[tool-deps.uv]
+recipe = "apotocki/uv"
+version = "~> 0.13"
+deliver = true
+
+# libclang for sonia-pygen, which parses vm2.hpp through the clang bindings (clang.cindex): sonia-prime-lib.vcxproj
+# passes the directory of $(OtokTool_clang) as --libclang (libclang.dll beside clang.exe, Clang's builtin headers in
+# lib/clang/), so no LLVM of the system is used. LLVM's release binaries, a part of them; 22 or newer for the STL of
+# MSVC 14.52.
+[tool-deps.llvm]
+recipe = "apotocki/llvm"
+version = "~> 22.1"
+deliver = true

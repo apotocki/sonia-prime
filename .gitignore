@@ -4,7 +4,10 @@
 /**/.vs
 /build
 /projects/vs/**/*.user
-/vcpkg_installed
+# the libraries otok installs (otok.toml); otok.lock is committed
+/Otok/
+# this machine's working trees for dev builds (otok.dev.toml), never committed
+/otok.dev.toml
 /Directory.Build.local.props
 /tests/all_tests_registrar.cpp
 /*.cmd

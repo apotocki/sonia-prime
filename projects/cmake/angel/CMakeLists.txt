@@ -1,7 +1,4 @@
 ﻿include_directories(${SONIA_HOME})
-include_directories(${NUMETRON_HOME}/include)
-include_directories(${DATAFORGE_HOME}/include)
-include_directories(${TPLS}/lexertl14/include)
 
 add_executable(angel
     ${SONIA_HOME}/applied/linux_console.cpp
@@ -10,8 +7,10 @@ add_executable(angel
 
 # sonia-prime-lib goes after sonia-prime: the former is a dependency of the latter and
 # static archives are resolved in order; the group makes the remaining cross references safe.
+# numetron follows them as their dependency.
 target_link_libraries(angel PRIVATE
-    "$<LINK_GROUP:RESCAN,sonia-prime,sonia-prime-lib,numetron>"
+    "$<LINK_GROUP:RESCAN,sonia-prime,sonia-prime-lib>"
+    numetron dataforge lexertl
     ${OPENSSL} ${LUALIB} ${LIBLZMA} ${BZLIB} ${ZLIB}
     Boost::log_setup Boost::log Boost::serialization Boost::filesystem Boost::thread
     Boost::program_options Boost::context Boost::regex Boost::random Boost::chrono

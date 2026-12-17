@@ -27,8 +27,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-# what sonia-prime's recipes build and ship: the sources and headers (lexertl14 among them), the license file
-LIBRARY_PATHS = ['sonia', 'agnostic', 'applied', 'third_party/lexertl14', 'build_config.hpp', 'LICENSE']
+# what sonia-prime's recipes build and ship: the sources and headers, the license file
+LIBRARY_PATHS = ['sonia', 'agnostic', 'applied', 'build_config.hpp', 'LICENSE']
 
 SECTION = re.compile(r'^\s*\[([^\[\]]+)\]\s*(#.*)?$')
 FIELDS = {

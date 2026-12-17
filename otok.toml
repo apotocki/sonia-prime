@@ -1,0 +1,75 @@
+# The native libraries of sonia-prime on Windows, built by otok into Otok/<library>/ (include/, lib/<arch>/ and
+# bin/<arch>/ for Release, debug/lib/<arch>/ and debug/bin/<arch>/ for Debug) instead of vcpkg. Directory.Build.props and
+# Directory.Build.targets give them to every project through Otok/otok.props and Otok/otok.targets; when sonia-prime is
+# a module of a solution with an otok.props of its own (PotoHEX), that solution's Otok/ is used instead.
+# Install with `otok install` in this directory.
+[otok]
+format = 1
+
+[windows]
+build-on = ["windows/msvc"]
+architectures = { windows = ["x86_64"] }
+configurations = ["debug", "release"]
+linkage = "dynamic"
+# stdcpplatest of the projects
+cxx-standard = 23
+# sonia/config.hpp: the same in every configuration, so in every library holding the C++ library's types
+cxxflags = ["-D_ITERATOR_DEBUG_LEVEL=0"]
+
+# BOOST_NO_USER_CONFIG and BOOST_ALL_DYN_LINK in the projects: auto-linking asks for
+# boost_<name>-vc145-mt[-gd]-x64-1_92.lib by name
+[deps.boost]
+recipe = "apotocki/boost"
+version = "~> 1.92"
+options = { libraries = ["container", "context", "log", "program_options", "random", "serialization", "stacktrace", "test", "thread"] }
+cxxflags = ["-DBOOST_SPIRIT_THREADSAFE", "-DBOOST_USE_WINAPI_VERSION=0x0602"]
+
+# numetron and dataforge, which sonia-prime includes (the products Numetron, with NUMETRON_COMPILED and
+# NUMETRON_BACKEND_ASM, and DataForge in OtokProducts of the projects). numetron is static only; dataforge is
+# header-only. To build a checkout of one of them instead, add to otok.dev.toml (not committed):
+#   [deps.numetron]
+#   source = "../numetron"
+[deps.numetron]
+recipe = "apotocki/numetron"
+version = "~> 0.1.2"
+linkage = "static"
+
+[deps.dataforge]
+recipe = "apotocki/dataforge"
+version = "~> 0.1.3"
+
+# lexertl14, header-only: the JSON, XML and template parsers (sonia/utility/parsers; the product Lexertl)
+[deps.lexertl]
+recipe = "apotocki/lexertl"
+version = "~> 1.3.6"
+
+# the compression iterators (sonia/utility/iterators: deflate, bz2, lzma) and their utilities
+[deps.zlib]
+recipe = "apotocki/zlib"
+version = "~> 1.3"
+
+[deps.bzip2]
+recipe = "apotocki/bzip2"
+version = "~> 1.0"
+
+# static: the projects define LZMA_API_STATIC
+[deps.lzma]
+recipe = "apotocki/lzma"
+version = "~> 5.8"
+linkage = "static"
+
+# HAS_ICU of sonia-prime.vcxproj (sonia/services/environment.cpp)
+[deps.icu4c]
+recipe = "apotocki/icu4c"
+version = "~> 79.1"
+linkage = "static"
+
+# the io service's SSL (sonia/services/io/io_ssl_factory.cpp) and the Lua bindings (sonia/utility/lua): the products
+# OpenSSL and Lua, which sonia-prime.vcxproj links unless SONIA_NO_SSL and SONIA_NO_LUA are set
+[deps.openssl]
+recipe = "apotocki/openssl"
+version = "~> 4.1"
+
+[deps.lua]
+recipe = "apotocki/lua"
+version = "~> 5.5"

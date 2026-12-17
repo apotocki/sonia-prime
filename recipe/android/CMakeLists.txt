@@ -71,9 +71,9 @@ else()
 endif()
 
 add_library(sonia-prime STATIC ${SOURCES})
-# the checkout's root for build_config.hpp (bundle.cpp, environment.cpp), lexertl14 for the JSON parser; the
-# dependencies' headers (Boost, numetron, dataforge) from build.lua
-target_include_directories(sonia-prime PRIVATE ${S} ${S}/third_party/lexertl14/include ${SONIA_DEPENDENCY_INCLUDES})
+# the checkout's root for build_config.hpp (bundle.cpp, environment.cpp); the dependencies' headers (Boost, numetron,
+# dataforge, lexertl for the JSON parser) from build.lua
+target_include_directories(sonia-prime PRIVATE ${S} ${SONIA_DEPENDENCY_INCLUDES})
 target_compile_definitions(sonia-prime PRIVATE SONIA_PRIME_STATIC SONIA_NO_PRIME_BUNDLE)
 if (MSVC)
     # Boost's libraries are the consumer's to link (the products of its recipe), not auto-linked by name

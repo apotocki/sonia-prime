@@ -1,4 +1,4 @@
--- sonia-prime: its headers (sonia/, agnostic/, applied/ and lexertl14 of third_party/) and, unless the option
+-- sonia-prime: its headers (sonia/, agnostic/, applied/) and, unless the option
 -- headers-only is on, the static library of its core through the recipe's CMakeLists.txt (from the recipe's directory,
 -- with the checkout as SONIA_SOURCE). With headers-only the package is the headers slice alone (recipe-toml.md 11.3).
 -- The same file in recipe/windows, recipe/linux, recipe/android and recipe/apple: keep them identical.
@@ -13,7 +13,6 @@ local function install_headers(slice)
             otok.copy(path, include .. path:sub(#slice.source + 1))
         end
     end
-    otok.copy(slice.source .. "/third_party/lexertl14/include/lexertl", include .. "/lexertl")
     return include
 end
 
@@ -24,7 +23,7 @@ function build(slice, options, deps)
     end
 
     local includes = {}
-    for _, name in ipairs({ "boost", "numetron", "dataforge" }) do table.insert(includes, deps[name].include) end
+    for _, name in ipairs({ "boost", "numetron", "dataforge", "lexertl" }) do table.insert(includes, deps[name].include) end
     otok.cmake{ source = slice.recipe, defines = {
         SONIA_SOURCE = slice.source,
         SONIA_DEPENDENCY_INCLUDES = table.concat(includes, ";"),

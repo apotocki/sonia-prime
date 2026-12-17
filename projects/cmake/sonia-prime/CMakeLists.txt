@@ -4,9 +4,6 @@ set (SONIA_HOME ${CMAKE_CURRENT_LIST_DIR}/../../..)
 
 include_directories(${PROJECT_HOME})
 include_directories(${SONIA_HOME})
-include_directories(${MODULES}/numetron/include)
-include_directories(${MODULES}/dataforge/include)
-include_directories(${TPLS}/lexertl14/include)
 
 set (BUNDLE_NAME sonia-prime)
 
@@ -134,7 +131,7 @@ if ("${LIBRARY_TYPE}" STREQUAL "STATIC")
 endif ()
 
 add_library(${BUNDLE_NAME} ${LIBRARY_TYPE} ${BUNDLE_SOURCES})
-target_link_libraries(${BUNDLE_NAME} sonia-prime-lib ${ZLIB} ${BZLIB} ${LIBLZMA} ${BOOST_LOG_SETUP} ${BOOST_LOG} ${BOOST_SERIALIZATION} ${BOOST_FILESYSTEM} ${BOOST_THREAD} ${BOOST_PROGRAM_OPTIONS} ${BOOST_CONTEXT} ${BOOST_REGEX} ${BOOST_STACKTRACE} ${BOOST_RANDOM} ${PLATFORM_LIBS})
+target_link_libraries(${BUNDLE_NAME} sonia-prime-lib numetron dataforge lexertl ${ZLIB} ${BZLIB} ${LIBLZMA} ${BOOST_LOG_SETUP} ${BOOST_LOG} ${BOOST_SERIALIZATION} ${BOOST_FILESYSTEM} ${BOOST_THREAD} ${BOOST_PROGRAM_OPTIONS} ${BOOST_CONTEXT} ${BOOST_REGEX} ${BOOST_STACKTRACE} ${BOOST_RANDOM} ${PLATFORM_LIBS})
 if (NOT DEFINED NO_SSL)
     target_link_libraries(${BUNDLE_NAME} ${OPENSSL})
 endif ()

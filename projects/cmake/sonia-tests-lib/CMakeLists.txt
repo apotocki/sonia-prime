@@ -4,7 +4,6 @@ set (SONIA_HOME ${CMAKE_CURRENT_LIST_DIR}/../../..)
 include_directories(${PROJECT_HOME})
 include_directories(${SONIA_HOME})
 #include_directories(${BUNDLES}/sonia-prime)
-include_directories(${TPLS}/lexertl14/include)
 
 set (BUNDLE_NAME sonia-tests-lib)
 
@@ -83,6 +82,6 @@ add_library(${BUNDLE_NAME} STATIC ${BUNDLE_SOURCES})
 sonia_link_library(${BUNDLE_NAME} sonia-prime)
 sonia_link_library(${BUNDLE_NAME} sonia-prime-lib)
 
-target_link_libraries(${BUNDLE_NAME} ${BOOST_URL} ${BOOST_TEST_LIB})
+target_link_libraries(${BUNDLE_NAME} lexertl ${BOOST_URL} ${BOOST_TEST_LIB})
 
 set_target_properties(${BUNDLE_NAME} PROPERTIES FOLDER "libs")

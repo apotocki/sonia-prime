@@ -4,7 +4,7 @@
 # source commit:
 #
 #   plan     the next recipes (tools/bump-recipes.py): a new version when the library (sonia/, agnostic/, applied/,
-#            lexertl14, the license) or VERSION changed since the published commit, else a new revision of each recipe
+#            the license) or recipe/VERSION changed since the published commit, else a new revision of each recipe
 #            changed, else nothing; one per push, of its last commit
 #   build    the next recipes built as a publication builds them (otok publish --dry-run --working-tree), on a runner
 #            of their build machines
@@ -13,10 +13,11 @@
 #   publish  otok publish of each recipe from otok-recipes, on its runner: a pull request of the index for what is new,
 #            merged by the index's CI itself (an index maintainer's pull request)
 #
-# VERSION holds MAJOR.MINOR: unchanged, a new version raises the published PATCH; changed, the version is VERSION.0. A
-# push whose last commit says [no publish] is built, not published. workflow_dispatch runs it for the head of master
-# and publishes what otok-recipes holds even with nothing new (what failed to publish). Runs wait for each other; of
-# those waiting, only the newest runs.
+# recipe/VERSION holds MAJOR.MINOR: unchanged, a new version raises the published PATCH; changed, the version is
+# VERSION.0. It is not at the root: the root is an include directory, where a VERSION file stands for <version> on
+# case-insensitive file systems. A push whose last commit says [no publish] is built, not published. workflow_dispatch
+# runs it for the head of master and publishes what otok-recipes holds even with nothing new (what failed to
+# publish). Runs wait for each other; of those waiting, only the newest runs.
 #
 # Set up in the repository's settings: an environment `otok-publish` (deployment branches: master) with the secret
 # OTOK_INDEX_TOKEN, a fine-grained token of the publisher's GitHub account on otok-dev/index with Contents and Pull
@@ -77,7 +78,7 @@ jobs:
               init=true
               head=
           fi
-          python3 tools/bump-recipes.py next --published published/recipe --recipes recipe --version-file VERSION \
+          python3 tools/bump-recipes.py next --published published/recipe --recipes recipe --version-file recipe/VERSION \
               --commit "$GITHUB_SHA" --out next/recipe | tee plan.txt
           bump=$(sed -n 's/^bump=//p' plan.txt)
           publish=false
@@ -121,6 +122,16 @@ jobs:
         if: matrix.target == 'android'
         shell: bash
         run: echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+
+      # linux/clang takes clang of PATH: ubuntu-24.04's is 18, with which libstdc++ has no std::expected (it needs
+      # __cpp_concepts 202002, clang 19 on)
+      - name: clang 19
+        if: matrix.target == 'linux'
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang-19
+          echo /usr/lib/llvm-19/bin >> "$GITHUB_PATH"
 
       - uses: actions/download-artifact@v8
         with:
@@ -248,6 +259,16 @@ jobs:
         if: matrix.target == 'android'
         shell: bash
         run: echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+
+      # linux/clang takes clang of PATH: ubuntu-24.04's is 18, with which libstdc++ has no std::expected (it needs
+      # __cpp_concepts 202002, clang 19 on)
+      - name: clang 19
+        if: matrix.target == 'linux'
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang-19
+          echo /usr/lib/llvm-19/bin >> "$GITHUB_PATH"
 
       # a recipe published already is skipped by otok
       - name: Publish sonia-prime ${{ needs.plan.outputs.version }} (${{ matrix.target }})

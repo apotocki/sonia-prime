@@ -1,0 +1,23 @@
+<Project>
+  <PropertyGroup>
+    <_ParentDirectoryBuildPropsFile>$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))</_ParentDirectoryBuildPropsFile>
+  </PropertyGroup>
+  <Import Project="$(_ParentDirectoryBuildPropsFile)" Condition="'$(_ParentDirectoryBuildPropsFile)' != ''" />
+
+  <!--
+    The libraries otok installs into Otok/ (otok.toml, `otok install`), when sonia-prime is built alone: a solution above
+    with an otok.props of its own (PotoHEX) has set OtokDir already, and its libraries are used. Directory.Build.targets
+    imports the matching Otok/otok.targets.
+  -->
+  <PropertyGroup Condition="'$(OtokDir)' == ''">
+    <SoniaOwnOtok>true</SoniaOwnOtok>
+  </PropertyGroup>
+  <Import Project="$(MSBuildThisFileDirectory)Otok\otok.props" Condition="'$(SoniaOwnOtok)' == 'true'" />
+
+  <!-- otok's Boost is named for the toolset vc145 (boost_<name>-vc145-mt[-gd]-x64-1_92.lib), which auto-linking asks for -->
+  <ItemDefinitionGroup Condition="'$(SoniaOwnOtok)' == 'true'">
+    <ClCompile>
+      <PreprocessorDefinitions>BOOST_LIB_TOOLSET="vc145";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+</Project>

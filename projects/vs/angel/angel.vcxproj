@@ -30,9 +30,6 @@
     <ClInclude Include="$(SolutionDir)applied\scoped_services.hpp" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\..\modules\numetron\msvc\numetron.vcxproj">
-      <Project>{b3da4b02-589c-4f86-b8be-4cccd9faa17b}</Project>
-    </ProjectReference>
     <ProjectReference Include="..\sonia-prime-lib\sonia-prime-lib.vcxproj">
       <Project>{c98dcaaf-ba4a-4500-b111-cf0773eb0a38}</Project>
     </ProjectReference>
@@ -40,6 +37,10 @@
       <Project>{aa72585c-37c3-430c-8e09-634f201bd396}</Project>
     </ProjectReference>
   </ItemGroup>
+  <PropertyGroup>
+    <!-- the products of Otok/ this project links (Otok/otok.targets): their libraries by the configuration, never by file name -->
+    <OtokProducts>Numetron;DataForge;Lexertl</OtokProducts>
+  </PropertyGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>15.0</VCProjectVersion>
     <ProjectGuid>{8E258BA1-B1F6-4B8C-A09F-4F7E2ACCE4A6}</ProjectGuid>

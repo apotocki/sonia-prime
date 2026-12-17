@@ -4,9 +4,6 @@ set (SONIA_HOME ${CMAKE_CURRENT_LIST_DIR}/../../..)
 
 include_directories(${PROJECT_HOME})
 include_directories(${SONIA_HOME})
-include_directories(${MODULES}/numetron/include)
-include_directories(${MODULES}/dataforge/include)
-include_directories(${TPLS}/lexertl14/include)
 
 set (BUNDLE_NAME sonia-prime-lib)
 
@@ -153,7 +150,7 @@ endif ()
 add_compile_definitions(SONIA_PRIME_STATIC)
 
 add_library(${BUNDLE_NAME} STATIC ${BUNDLE_SOURCES})
-target_link_libraries(${BUNDLE_NAME} ${BOOST_LOG_SETUP} ${BOOST_LOG}) 
+target_link_libraries(${BUNDLE_NAME} numetron dataforge lexertl ${BOOST_LOG_SETUP} ${BOOST_LOG})
 target_include_directories(${BUNDLE_NAME} 
     PRIVATE ${Boost_INCLUDE_DIRS}
     INTERFACE ${Boost_INCLUDE_DIRS}

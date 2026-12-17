@@ -1,0 +1,141 @@
+# Installs otok on a GitHub-hosted runner and puts it on the PATH: the release's zip on Windows, its static binary on
+# Linux (with bubblewrap, otok's sandbox there), Homebrew's tap on macOS (its keg kept by actions/cache). With
+# `cache`, otok's cache is kept by actions/cache too.
+name: Install otok
+description: Installs otok of a release of otok-dev/otok
+inputs:
+  version:
+    description: "The otok release, e.g. 0.7.14; empty: the latest release (never a release candidate). Not on macOS: Homebrew's tap has the latest."
+    required: false
+    default: ''
+  cache:
+    description: "A name for otok's cache kept by actions/cache between runs (the target built, say); empty: none"
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: otok for Windows
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ github.token }}
+        OTOK_VERSION: ${{ inputs.version }}
+      run: |
+        $version = $env:OTOK_VERSION
+        if (-not $version) {
+            $version = (gh release view --repo otok-dev/otok --json tagName -q .tagName).TrimStart('v')
+            if (-not $version) { throw "otok: cannot find the latest release" }
+        }
+        $name = "otok-$version-windows-x64"
+        $dir = Join-Path $env:RUNNER_TEMP otok
+        $url = "https://github.com/otok-dev/otok/releases/download/v$version/$name.zip"
+        Invoke-WebRequest $url -OutFile "$dir.zip"
+        # to a file: GitHub serves the .sha256 as application/octet-stream, whose .Content is bytes, not text
+        Invoke-WebRequest "$url.sha256" -OutFile "$dir.zip.sha256"
+        $expected = ((Get-Content -Raw "$dir.zip.sha256").Trim() -split '\s+')[0].ToLowerInvariant()
+        if ((Get-FileHash -Algorithm SHA256 "$dir.zip").Hash.ToLowerInvariant() -ne $expected) { throw "otok: sha256 mismatch" }
+        Expand-Archive "$dir.zip" -DestinationPath $dir
+        $exe = Get-ChildItem $dir -Recurse -Filter otok.exe | Select-Object -First 1
+        $exe.DirectoryName >> $env:GITHUB_PATH
+
+    - name: otok for Linux
+      if: runner.os == 'Linux'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        OTOK_VERSION: ${{ inputs.version }}
+      run: |
+        set -eu
+        version=$OTOK_VERSION
+        if [ -z "$version" ]; then
+            version=$(gh release view --repo otok-dev/otok --json tagName -q .tagName)
+            version=${version#v}
+            [ -n "$version" ] || { echo "otok: cannot find the latest release" >&2; exit 1; }
+        fi
+        case $(uname -m) in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) echo "otok: no Linux binary for $(uname -m)" >&2; exit 1 ;; esac
+        name=otok-$version-linux-$arch.tar.gz
+        url=https://github.com/otok-dev/otok/releases/download/v$version/$name
+        curl -fsSL "$url" -o "$RUNNER_TEMP/$name"
+        expected=$(curl -fsSL "$url.sha256" | awk '{ print tolower($1) }')
+        actual=$(sha256sum "$RUNNER_TEMP/$name" | awk '{ print $1 }')
+        [ "$expected" = "$actual" ] || { echo "otok: sha256 mismatch" >&2; exit 1; }
+        mkdir -p "$RUNNER_TEMP/otok"
+        tar -xzf "$RUNNER_TEMP/$name" -C "$RUNNER_TEMP/otok" --strip-components=1
+        echo "$RUNNER_TEMP/otok" >> "$GITHUB_PATH"
+        # otok's sandbox on Linux is bubblewrap; Ubuntu 24.04 lets programs without an AppArmor profile, bwrap among
+        # them, make no user namespaces
+        sudo apt-get install -y -q bubblewrap > /dev/null
+        if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+        fi
+
+    # Homebrew builds otok from source (minutes): its keg is kept by actions/cache, per formula version and macOS, and
+    # linked with the formula's runtime dependencies (bottles) when found; installed anew when the kept one cannot run
+    - name: otok's formula
+      id: brew
+      if: runner.os == 'macOS'
+      shell: bash
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: '1'
+      run: |
+        set -eu
+        brew tap otok-dev/tap > /dev/null
+        # newer Homebrew loads formulae of other taps only once trusted
+        if brew commands --quiet | grep -qx trust; then brew trust --tap otok-dev/tap; fi
+        info=$(brew info --json=v2 otok-dev/tap/otok)
+        echo "version=$(jq -r '.formulae[0].versions.stable' <<< "$info")" >> "$GITHUB_OUTPUT"
+        echo "deps=$(jq -r '.formulae[0].dependencies | join(" ")' <<< "$info")" >> "$GITHUB_OUTPUT"
+        echo "cellar=$(brew --cellar)/otok" >> "$GITHUB_OUTPUT"
+        echo "macos=$(sw_vers -productVersion | cut -d. -f1)" >> "$GITHUB_OUTPUT"
+
+    - name: Homebrew's otok kept
+      id: brew-cache
+      if: runner.os == 'macOS'
+      uses: actions/cache@v6
+      with:
+        path: ${{ steps.brew.outputs.cellar }}
+        key: otok-brew-${{ runner.arch }}-macos${{ steps.brew.outputs.macos }}-${{ steps.brew.outputs.version }}
+
+    - name: otok for macOS
+      if: runner.os == 'macOS'
+      shell: bash
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: '1'
+        HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        KEPT: ${{ steps.brew-cache.outputs.cache-hit }}
+        DEPS: ${{ steps.brew.outputs.deps }}
+      run: |
+        set -eu
+        if [ "$KEPT" = true ]; then
+            # shellcheck disable=SC2086
+            brew install $DEPS
+            brew link --overwrite otok
+            if otok --version > /dev/null 2>&1; then exit 0; fi
+            echo "the kept otok does not run: installed anew"
+            brew unlink otok || true
+            rm -rf "$(brew --cellar)/otok"
+        fi
+        brew install otok-dev/tap/otok
+
+    # otok's cache outside the checkout: git run there would read the checkout's configuration (credentials included)
+    - name: otok's version and cache
+      id: otok
+      shell: bash
+      run: |
+        version=$(otok --version | head -n 1)
+        echo "$version"
+        echo "version=$(awk '{ print $2 }' <<< "$version")" >> "$GITHUB_OUTPUT"
+        echo "OTOK_CACHE_DIR=$RUNNER_TEMP/otok-cache" >> "$GITHUB_ENV"
+
+    # the tool slices (cmake, ninja, make), downloads and recipe trees of earlier runs; a run's first job of a cache name
+    # saves its own, the later ones (publish after build) find it
+    - name: otok's cache kept
+      if: inputs.cache != ''
+      uses: actions/cache@v6
+      with:
+        path: ${{ runner.temp }}/otok-cache
+        key: otok-cache-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache }}-${{ steps.otok.outputs.version }}-${{ github.run_id }}
+        restore-keys: |
+          otok-cache-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache }}-${{ steps.otok.outputs.version }}-
+          otok-cache-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache }}-

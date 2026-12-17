@@ -1,0 +1,270 @@
+# Builds the recipes at every push of master and publishes sonia-prime's otok recipes to the otok index when there is
+# something new. The recipes are edited in recipe/<target>/ of master; the published ones are kept on the branch
+# otok-recipes, which the index's entries name (never delete it or force-push it), with their version, revision and
+# source commit:
+#
+#   plan     the next recipes (tools/bump-recipes.py): a new version when the library (sonia/, agnostic/, applied/,
+#            lexertl14, the license) or VERSION changed since the published commit, else a new revision of each recipe
+#            changed, else nothing; one per push, of its last commit
+#   build    the next recipes built as a publication builds them (otok publish --dry-run --working-tree), on a runner
+#            of their build machines
+#   bump     when every build passes: the next recipes committed to otok-recipes; a new version's commit of master
+#            tagged v<version>
+#   publish  otok publish of each recipe from otok-recipes, on its runner: a pull request of the index for what is new,
+#            merged by the index's CI itself (an index maintainer's pull request)
+#
+# VERSION holds MAJOR.MINOR: unchanged, a new version raises the published PATCH; changed, the version is VERSION.0. A
+# push whose last commit says [no publish] is built, not published. workflow_dispatch runs it for the head of master
+# and publishes what otok-recipes holds even with nothing new (what failed to publish). Runs wait for each other; of
+# those waiting, only the newest runs.
+#
+# Set up in the repository's settings: an environment `otok-publish` (deployment branches: master) with the secret
+# OTOK_INDEX_TOKEN, a fine-grained token of the publisher's GitHub account on otok-dev/index with Contents and Pull
+# requests (read and write); a ruleset keeping otok-recipes (no deletion, no force push). Forks have neither; bump and
+# publish run only in apotocki/sonia-prime.
+name: Publish
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  OTOK_INDEX: https://github.com/otok-dev/index
+  OTOK_PUBLISHER: apotocki
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      commit: ${{ steps.plan.outputs.commit }}
+      release: ${{ steps.plan.outputs.release }}
+      message: ${{ steps.plan.outputs.message }}
+      init: ${{ steps.plan.outputs.init }}
+      head: ${{ steps.plan.outputs.head }}
+      write: ${{ steps.plan.outputs.write }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # write: the next recipes go to otok-recipes (something new to publish, or the branch made by the first run from
+      # master's recipes, which hold the version published last); publish: the recipes of otok-recipes are published
+      - id: plan
+        env:
+          NO_PUBLISH: ${{ contains(github.event.head_commit.message, '[no publish]') }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          mkdir published
+          if git rev-parse -q --verify refs/remotes/origin/otok-recipes > /dev/null; then
+              git archive origin/otok-recipes recipe | tar -x -C published
+              init=false
+              head=$(git rev-parse origin/otok-recipes)
+          else
+              git archive HEAD recipe | tar -x -C published
+              init=true
+              head=
+          fi
+          python3 tools/bump-recipes.py next --published published/recipe --recipes recipe --version-file VERSION \
+              --commit "$GITHUB_SHA" --out next/recipe | tee plan.txt
+          bump=$(sed -n 's/^bump=//p' plan.txt)
+          publish=false
+          if [ "$NO_PUBLISH" != true ]; then
+              if [ "$bump" = true ] || { [ "$EVENT" = workflow_dispatch ] && [ "$init" = false ]; }; then publish=true; fi
+          fi
+          write=false
+          if [ "$init" = true ] || { [ "$publish" = true ] && [ "$bump" = true ]; }; then write=true; fi
+          echo "init=$init head=$head write=$write publish=$publish"
+          { echo "init=$init"; echo "head=$head"; echo "write=$write"; echo "publish=$publish"; } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: next-recipes
+          path: next
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
+    name: build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: windows, os: windows-2025-vs2026 }
+          - { target: apple, os: macos-latest }
+          - { target: linux, os: ubuntu-24.04 }
+          - { target: android, os: ubuntu-24.04 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      # no credentials in the checkout: otok gives git the token itself
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install-otok
+        with:
+          cache: ${{ matrix.target }}
+
+      - name: Android NDK
+        if: matrix.target == 'android'
+        shell: bash
+        run: echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: next-recipes
+          path: next-recipes
+
+      - name: The next recipes (sonia-prime ${{ needs.plan.outputs.version }} at ${{ needs.plan.outputs.commit }})
+        shell: bash
+        run: rm -rf recipe && mv next-recipes/recipe recipe
+
+      - name: Build as published
+        shell: bash
+        run: >
+          otok publish --dry-run --working-tree --index "$OTOK_INDEX" --publisher "$OTOK_PUBLISHER"
+          --progress plain recipe/${{ matrix.target }}
+
+      - name: Logs of failed builds
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-build-${{ matrix.target }}
+          path: |
+            ${{ env.OTOK_CACHE_DIR }}/failed/*/build.log
+            ${{ env.OTOK_CACHE_DIR }}/failed/*/key.txt
+            ${{ env.OTOK_CACHE_DIR }}/failed/*/sandbox.log
+          if-no-files-found: ignore
+
+  bump:
+    needs: [plan, build]
+    if: >-
+      always() && github.repository == 'apotocki/sonia-prime' && needs.plan.outputs.write == 'true'
+      && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.bump.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: next-recipes
+          path: next-recipes
+
+      - id: bump
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+          RELEASE: ${{ needs.plan.outputs.release }}
+          MESSAGE: ${{ needs.plan.outputs.message }}
+          INIT: ${{ needs.plan.outputs.init }}
+          PUBLISH: ${{ needs.plan.outputs.publish }}
+        run: |
+          set -eu
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git rev-parse -q --verify refs/remotes/origin/otok-recipes > /dev/null; then
+              git switch -q -C otok-recipes origin/otok-recipes
+          else
+              git switch -q --orphan otok-recipes
+          fi
+          rm -rf recipe
+          mv next-recipes/recipe recipe
+          rm -rf next-recipes
+          cat > README.md <<'EOF'
+          # sonia-prime's published otok recipes
+
+          Written by `.github/workflows/publish.yml` of `master` (`tools/bump-recipes.py`): the recipes of `recipe/` of
+          `master` with the version, revision and source commit they are published with. The entries of the otok index
+          name commits of this branch: never delete it or force-push it. Edit the recipes in `master`.
+          EOF
+          git add -A recipe README.md
+          if git diff --cached --quiet; then
+              echo "otok-recipes holds these recipes already"
+          else
+              if [ "$INIT" = true ] && [ "$PUBLISH" != true ]; then MESSAGE="sonia-prime $VERSION: the recipes as published"; fi
+              git commit -q -m "$MESSAGE"
+              git push -q origin otok-recipes
+          fi
+          if [ "$RELEASE" = true ] && [ "$PUBLISH" = true ]; then
+              git tag "v$VERSION" "$COMMIT"
+              git push -q origin "v$VERSION"
+          fi
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: [plan, build, bump]
+    if: >-
+      always() && github.repository == 'apotocki/sonia-prime' && needs.plan.outputs.publish == 'true'
+      && needs.build.result == 'success'
+      && (needs.bump.result == 'success' || (needs.bump.result == 'skipped' && needs.plan.outputs.write != 'true'))
+    name: publish (${{ matrix.target }})
+    environment: otok-publish
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: windows, os: windows-2025-vs2026 }
+          - { target: apple, os: macos-latest }
+          - { target: linux, os: ubuntu-24.04 }
+          - { target: android, os: ubuntu-24.04 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.bump.outputs.commit || needs.plan.outputs.head }}
+          # no credentials in the checkout: otok gives git the token itself, and two Authorization headers are refused
+          persist-credentials: false
+
+      # the action comes from master: otok-recipes holds the recipes alone
+      - uses: actions/checkout@v7
+        with:
+          path: master
+          sparse-checkout: .github/actions
+          persist-credentials: false
+
+      - uses: ./master/.github/actions/install-otok
+        with:
+          cache: ${{ matrix.target }}
+
+      - name: Android NDK
+        if: matrix.target == 'android'
+        shell: bash
+        run: echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+
+      # a recipe published already is skipped by otok
+      - name: Publish sonia-prime ${{ needs.plan.outputs.version }} (${{ matrix.target }})
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.OTOK_INDEX_TOKEN }}
+        run: |
+          [ -n "$GITHUB_TOKEN" ] || { echo 'no OTOK_INDEX_TOKEN in the environment otok-publish' >&2; exit 1; }
+          otok publish --index "$OTOK_INDEX" --progress plain recipe/${{ matrix.target }}
+
+      - name: Logs of failed builds
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-publish-${{ matrix.target }}
+          path: |
+            ${{ env.OTOK_CACHE_DIR }}/failed/*/build.log
+            ${{ env.OTOK_CACHE_DIR }}/failed/*/key.txt
+            ${{ env.OTOK_CACHE_DIR }}/failed/*/sandbox.log
+          if-no-files-found: ignore

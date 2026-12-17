@@ -1,0 +1,19 @@
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential g++ cmake ninja-build pkg-config ca-certificates curl xz-utils python3 \
+        zlib1g-dev libbz2-dev liblzma-dev libssl-dev liblua5.4-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Static Boost matching the version used by the Windows (vcpkg) build
+ARG BOOST_VERSION=1.92.0
+RUN curl -fsSL https://github.com/boostorg/boost/releases/download/boost-${BOOST_VERSION}/boost-${BOOST_VERSION}-b2-nodocs.tar.xz | tar -xJ -C /tmp \
+    && cd /tmp/boost-${BOOST_VERSION} \
+    && ./bootstrap.sh --prefix=/opt/boost \
+        --with-libraries=log,serialization,filesystem,thread,program_options,context,regex,random,system,chrono,atomic,date_time,container \
+    && ./b2 -j"$(nproc)" link=static runtime-link=shared threading=multi variant=release cxxflags="-std=c++23" install \
+    && rm -rf /tmp/boost-${BOOST_VERSION}
+
+ENV CMAKE_PREFIX_PATH=/opt/boost
+WORKDIR /src

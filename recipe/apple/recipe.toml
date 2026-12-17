@@ -9,7 +9,7 @@
 api = 1
 library = "sonia-prime"
 name = "sonia-prime"
-version = "0.1.0"
+version = "0.1.1"
 revision = 1
 license = "GPL-3.0-only"
 license-files = ["LICENSE"]
@@ -25,7 +25,7 @@ cxx-standard = ">= 23"
 # version 0.0.0 stands for "never published": the first publication is VERSION.0.
 [source]
 git = "https://github.com/apotocki/sonia-prime"
-commit = "3cc6f76d56b525eeef8c4a865792b8b982d86965"
+commit = "2c76208864610af88fb853c002a1f2b72133fa80"
 
 [platforms]
 supported = ["ios", "iossim", "macosx"]
@@ -79,3 +79,7 @@ defines = ["SONIA_PRIME_STATIC"]
 # fstat of the core (file_region_iterator, file_persister: the files of the app's container and those the user
 # picked); no data collected
 apple = { privacy-manifest = "PrivacyInfo.xcprivacy" }
+
+# No Boost.Test runner here (SoniaPrimeTests, SoniaPrimeTestsMain of the other variants): Xcode links the archives of
+# an app into one image, where its run_tests and main would meet the init_unit_test_suite and main of Boost.Test's own
+# libraries (test_exec_monitor, prg_exec_monitor; otok-toml.md 4.5); a test program on macOS takes Boost.Test's main.

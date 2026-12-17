@@ -1,7 +1,9 @@
 # The core of sonia-prime for otok (build.lua runs it from the recipe's directory, the checkout as SONIA_SOURCE): the
 # static library sonia-prime of fibers, services, logging, invocation, JSON and MVVM, which needs Boost alone besides
-# the headers of numetron and dataforge; lua, net, ssl and the services built on them are not in it. The same file in
-# recipe/windows, recipe/linux, recipe/android and recipe/apple: keep them identical.
+# the headers of numetron and dataforge; lua, net, ssl and the services built on them are not in it. Beside it the
+# static libraries sonia-prime-tests, the Boost.Test runner of sonia's tests (applied/tests_external.cpp), and
+# sonia-prime-tests-main, its main (applied/tests_main.cpp).
+# The same file in recipe/windows, recipe/linux, recipe/android and recipe/apple: keep them identical.
 cmake_minimum_required(VERSION 3.25)
 project(sonia-prime LANGUAGES C CXX)
 
@@ -71,18 +73,34 @@ else()
 endif()
 
 add_library(sonia-prime STATIC ${SOURCES})
-# the checkout's root for build_config.hpp (bundle.cpp, environment.cpp); the dependencies' headers (Boost, numetron,
-# dataforge, lexertl for the JSON parser) from build.lua
-target_include_directories(sonia-prime PRIVATE ${S} ${SONIA_DEPENDENCY_INCLUDES})
-target_compile_definitions(sonia-prime PRIVATE SONIA_PRIME_STATIC SONIA_NO_PRIME_BUNDLE)
-if (MSVC)
-    # Boost's libraries are the consumer's to link (the products of its recipe), not auto-linked by name
-    target_compile_definitions(sonia-prime PRIVATE BOOST_NO_USER_CONFIG BOOST_ALL_NO_LIB
-        _SILENCE_CXX23_DENORM_DEPRECATION_WARNING _SILENCE_CXX23_ALIGNED_STORAGE_DEPRECATION_WARNING)
-    target_compile_options(sonia-prime PRIVATE /bigobj /Zc:__cplusplus /Zc:preprocessor)
-elseif (APPLE)
-    target_compile_definitions(sonia-prime PRIVATE BOOST_STACKTRACE_GNU_SOURCE_NOT_REQUIRED)
-    target_compile_options(sonia-prime PRIVATE -fblocks)
+set(TARGETS sonia-prime)
+# no tests runner on Apple (recipe/apple/recipe.toml): its symbols meet those of Boost.Test's own libraries in an app
+if (NOT APPLE)
+    add_library(sonia-prime-tests STATIC ${S}/applied/tests_external.cpp)
+    add_library(sonia-prime-tests-main STATIC ${S}/applied/tests_main.cpp)
+    # the test cases register themselves (BOOST_AUTO_TEST_CASE): no all_tests_registrar() of the consumer's
+    target_compile_definitions(sonia-prime-tests PRIVATE AUTO_TEST_REGISTRATION)
+    list(APPEND TARGETS sonia-prime-tests sonia-prime-tests-main)
 endif()
+foreach (target ${TARGETS})
+    # the checkout's root for build_config.hpp (bundle.cpp, environment.cpp); the dependencies' headers (Boost,
+    # numetron, dataforge, lexertl for the JSON parser) from build.lua
+    target_include_directories(${target} PRIVATE ${S} ${SONIA_DEPENDENCY_INCLUDES})
+    target_compile_definitions(${target} PRIVATE SONIA_PRIME_STATIC SONIA_NO_PRIME_BUNDLE)
+    # Boost's DLLs and shared libraries: their names and namespaces differ from the static ones' (Boost.Log's v2_mt
+    # against v2s_mt), so the code must be compiled for the Boost it is linked with (build.lua: SONIA_BOOST_DYNAMIC)
+    if (SONIA_BOOST_DYNAMIC)
+        target_compile_definitions(${target} PRIVATE BOOST_ALL_DYN_LINK)
+    endif()
+    if (MSVC)
+        # Boost's libraries are the consumer's to link (the products of its recipe), not auto-linked by name
+        target_compile_definitions(${target} PRIVATE BOOST_NO_USER_CONFIG BOOST_ALL_NO_LIB
+            _SILENCE_CXX23_DENORM_DEPRECATION_WARNING _SILENCE_CXX23_ALIGNED_STORAGE_DEPRECATION_WARNING)
+        target_compile_options(${target} PRIVATE /bigobj /Zc:__cplusplus /Zc:preprocessor)
+    elseif (APPLE)
+        target_compile_definitions(${target} PRIVATE BOOST_STACKTRACE_GNU_SOURCE_NOT_REQUIRED)
+        target_compile_options(${target} PRIVATE -fblocks)
+    endif()
+endforeach()
 
-install(TARGETS sonia-prime ARCHIVE DESTINATION lib)
+install(TARGETS ${TARGETS} ARCHIVE DESTINATION lib)

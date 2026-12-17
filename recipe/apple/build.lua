@@ -27,8 +27,12 @@ function build(slice, options, deps)
     otok.cmake{ source = slice.recipe, defines = {
         SONIA_SOURCE = slice.source,
         SONIA_DEPENDENCY_INCLUDES = table.concat(includes, ";"),
+        SONIA_BOOST_DYNAMIC = deps.boost.linkage == "dynamic",
         CMAKE_POSITION_INDEPENDENT_CODE = slice.os ~= "windows",
     } }
-    local library = otok.glob("lib/sonia-prime.lib", slice.prefix)[1] or otok.glob("lib/libsonia-prime.a", slice.prefix)[1]
-    return { libraries = { ["sonia-prime"] = library }, headers = include }
+    local function library(name)
+        return otok.glob("lib/" .. name .. ".lib", slice.prefix)[1] or otok.glob("lib/lib" .. name .. ".a", slice.prefix)[1]
+    end
+    return { libraries = { ["sonia-prime"] = library("sonia-prime"), ["sonia-prime-tests"] = library("sonia-prime-tests"),
+        ["sonia-prime-tests-main"] = library("sonia-prime-tests-main") }, headers = include }
 end

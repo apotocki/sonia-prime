@@ -21,7 +21,7 @@ template <typename T> struct hash
 template <std::integral T> struct hash<T> : std::hash<T> {};
 template <std::floating_point T> struct hash<T> : std::hash<T> {};
 template <> struct hash<std::type_index> : std::hash<std::type_index> {};
-template <> struct hash<nullptr_t> { inline size_t operator()(nullptr_t) const noexcept { return 0; } };
+template <> struct hash<std::nullptr_t> { inline size_t operator()(std::nullptr_t) const noexcept { return 0; } };
 
 template <class T>
 inline void hash_combine(std::size_t& seed, const T& v) noexcept

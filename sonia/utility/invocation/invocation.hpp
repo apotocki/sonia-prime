@@ -1705,7 +1705,7 @@ std::tuple<Ts...> from_blobs(std::span<const blob_result> vals)
 inline bool operator== (blob_result const& lhs, blob_result const& rhs) noexcept
 {
     return blob_type_dispatch(unref(lhs), [rhs = unref(rhs)]<typename DT>(DT v)->bool {
-        if constexpr (std::is_same_v<nullptr_t, DT>) { return is_nil(rhs); }
+        if constexpr (std::is_same_v<std::nullptr_t, DT>) { return is_nil(rhs); }
         else if constexpr (std::is_same_v<bool, DT>) { return rhs.type == blob_type::boolean && v == !!rhs.data.bp.i8value; }
         else if constexpr (is_integral_not_bool_v<DT>) { return ::is_integral(rhs.type) && from_blob<numetron::basic_integer_view<invocation_bigint_limb_type>>{}(rhs) == v; }
         else if constexpr (std::is_floating_point_v<DT>) { return ::is_floating_point(rhs.type) && (double_t)v == from_blob<double_t>{}(rhs); } // to do: improve
@@ -1727,7 +1727,7 @@ struct blob_result_strict_equal_to
             return blob_type_dispatch(rhs, [&lv]<typename RDT>(RDT const& rv)->bool {
                 (void)lv; (void)rv;
                 if constexpr (std::is_same_v<LDT, RDT>) {
-                    if constexpr (std::is_same_v<nullptr_t, LDT>) { return true; }
+                    if constexpr (std::is_same_v<std::nullptr_t, LDT>) { return true; }
                     else if constexpr (std::is_same_v<bool, LDT>) { return lv == !!rv; }
                     else if constexpr (is_integral_not_bool_v<LDT> || std::is_floating_point_v<LDT> || std::is_same_v<LDT, numetron::float16>) { return lv == rv; }
                     else if constexpr (numetron::is_basic_integer_view_v<LDT> || numetron::is_basic_decimal_view_v<LDT>) { return lv == rv; }

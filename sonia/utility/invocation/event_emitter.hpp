@@ -120,7 +120,7 @@ public:
     // Invoke all live handlers with the given arguments.
     // ErrorHandler:     optional void(size_t id, smart_blob const&)
     // ExceptionHandler: optional void(size_t id, std::exception const&)
-    template <typename ErrorHandlerT = nullptr_t, typename ExceptionHandlerT = nullptr_t>
+    template <typename ErrorHandlerT = std::nullptr_t, typename ExceptionHandlerT = std::nullptr_t>
     void emit(span<const blob_result> args,
               ErrorHandlerT on_error = nullptr,
               ExceptionHandlerT on_exception = nullptr)
@@ -162,21 +162,21 @@ public:
                 ), slot);
 
                 if (res.is_error()) {
-                    if constexpr (!std::is_same_v<ErrorHandlerT, nullptr_t>) {
+                    if constexpr (!std::is_same_v<ErrorHandlerT, std::nullptr_t>) {
                         on_error(idx, res);
                     }
                 }
             } catch (std::exception const& ex) {
-                if constexpr (!std::is_same_v<ExceptionHandlerT, nullptr_t>) {
+                if constexpr (!std::is_same_v<ExceptionHandlerT, std::nullptr_t>) {
                     on_exception(idx, ex);
-                } else if constexpr (!std::is_same_v<ErrorHandlerT, nullptr_t>) {
+                } else if constexpr (!std::is_same_v<ErrorHandlerT, std::nullptr_t>) {
                     on_error(idx, smart_blob{ error_blob_result(ex.what()) });
                 }
             }
         }
     }
 
-    template <typename ErrorHandlerT = nullptr_t, typename ExceptionHandlerT = nullptr_t>
+    template <typename ErrorHandlerT = std::nullptr_t, typename ExceptionHandlerT = std::nullptr_t>
     void emit(std::initializer_list<blob_result> args,
         ErrorHandlerT on_error = nullptr,
         ExceptionHandlerT on_exception = nullptr)

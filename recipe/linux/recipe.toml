@@ -1,0 +1,77 @@
+# sonia-prime: fibers, services, logging, invocation, JSON and MVVM of the Sonia.one framework, C++23. The recipe
+# installs the headers (sonia/, agnostic/, applied/) and builds the static library of the core (the recipe's
+# CMakeLists.txt): what a consumer such as annium-lang links, with Boost, numetron, dataforge and lexertl;
+# lua, net, ssl and the services built on them are not in it. With the option headers-only nothing is built: the
+# headers alone, for a static library compiled against them whose consumer links the core itself. The Linux variant;
+# recipe/windows, recipe/linux, recipe/android and recipe/apple differ only in [platforms] (and the privacy manifest
+# of Apple).
+[recipe]
+api = 1
+library = "sonia-prime"
+name = "sonia-prime"
+version = "0.1.0"
+revision = 1
+license = "GPL-3.0-only"
+license-files = ["LICENSE"]
+homepage = "https://github.com/apotocki/sonia-prime"
+description = "sonia-prime: fibers, services, logging, invocation, JSON and MVVM of the Sonia.one framework (C++23)."
+keywords = ["fibers", "services", "logging", "json", "mvvm"]
+linkage = ["static"]
+cxx-standard = ">= 23"
+
+# The recipe lives in sonia-prime's own repository (recipe/linux/), so the commit it builds is an earlier one of the
+# same repository: a commit cannot name itself. It, version and revision are not kept up to date here: publish.yml of
+# .github/workflows writes the published recipes with them to the branch otok-recipes (tools/bump-recipes.py). The
+# version 0.0.0 stands for "never published": the first publication is VERSION.0.
+[source]
+git = "https://github.com/apotocki/sonia-prime"
+commit = "3cc6f76d56b525eeef8c4a865792b8b982d86965"
+
+[platforms]
+supported = ["linux"]
+build-on = ["linux/gcc", "linux/clang"]
+
+[options.headers-only]
+type = "bool"
+default = false
+doc = "The headers alone, nothing built: for a static library compiled against them (annium's) whose consumer links the core of sonia-prime itself. The product SoniaPrimeCore is not there."
+
+# the headers include Boost's, numetron's (with the defines of its product), dataforge's and lexertl's (the JSON, XML and
+# template parsers); the core links Boost's libraries
+[deps.boost]
+version = "~> 1.92"
+default-recipe = "apotocki/boost"
+requires-options = { libraries = ["context", "log", "program_options", "serialization", "thread"] }
+
+[deps.numetron]
+version = "~> 0.1.2"
+default-recipe = "apotocki/numetron"
+
+[deps.dataforge]
+version = "~> 0.1.3"
+default-recipe = "apotocki/dataforge"
+
+[deps.lexertl]
+version = "~> 1.3.6"
+default-recipe = "apotocki/lexertl"
+
+[toolchains]
+cmake = { version = ">= 3.25", default-recipe = "apotocki/cmake" }
+ninja = { version = ">= 1.10", default-recipe = "apotocki/ninja" }
+
+# the headers, in either mode
+[[product]]
+name = "SoniaPrime"
+libraries = []
+link = { runtime = "c++" }
+
+# the core: its library, with the headers of SoniaPrime
+[[product]]
+name = "SoniaPrimeCore"
+libraries = ["sonia-prime"]
+headers = false
+depends = ["SoniaPrime"]
+when = { not = { option = "headers-only" } }
+# what the headers must know of the library: that it is static (SONIA_PRIME_API of sonia/prime_config.hpp)
+defines = ["SONIA_PRIME_STATIC"]
+link = { libraries = ["pthread", "dl", "rt"] }

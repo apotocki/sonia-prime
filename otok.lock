@@ -58,6 +58,19 @@ license = "Unicode-3.0"
 tool-dependencies = ["make@4.4.1", "python@3.15.3"]
 
 [[package]]
+library = "jni"
+target = "windows"
+build-on = ["windows/msvc"]
+recipe = "apotocki/jni"
+variant = "windows"
+version = "25.0.0"
+revision = 1
+recipe-source = { git = "https://github.com/otok-dev/recipes", commit = "096ce0d92728dc799f1112349d01959691ec8dc6", path = "recipes/jni/25/windows" }
+recipe-sha256 = "13dbaf6c7ea268fafcb85e1bb94089355edd3877a6728f4647a504c7f04b4378"
+source = { git = "https://github.com/openjdk/jdk", commit = "6c48f4ed707bf0b15f9b6098de30db8aae6fa40f", tag = "jdk-25-ga" }
+license = "GPL-2.0-only WITH Classpath-exception-2.0"
+
+[[package]]
 library = "lexertl"
 target = "windows"
 build-on = ["windows/msvc"]

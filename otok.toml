@@ -73,3 +73,9 @@ version = "~> 4.1"
 [deps.lua]
 recipe = "apotocki/lua"
 version = "~> 5.5"
+
+# the JNI headers of OpenJDK (jni.h, jni_md.h) for the Java bridge (sonia/java, sonia/utility/invocation/jni_*): the
+# product JNI, which sonia-prime-lib.vcxproj takes unless SONIA_NO_JAVA is set
+[deps.jni]
+recipe = "apotocki/jni"
+version = "~> 25.0"

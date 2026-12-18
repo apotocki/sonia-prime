@@ -4,7 +4,14 @@
 # lua, net, ssl and the services built on them are not in it. With the option headers-only nothing is built: the
 # headers alone, for a static library compiled against them whose consumer links the core itself. The Linux variant;
 # recipe/windows, recipe/linux, recipe/android and recipe/apple differ only in [platforms] (and the privacy manifest
-# of Apple).
+# of Apple), but for Angel below, which this Linux variant alone builds.
+#
+# Angel, the console host of sonia-prime (applied/linux_console.cpp) that runs Tenger templates, is the program of the
+# recipe as a tool (its tool slice, `[tool-deps.sonia-prime]` with `options = { angel = true }` and
+# `deliver = ["angel"]`): with the option angel, the tool slice builds besides the core the libraries sonia-prime-lib
+# and sonia-prime of the checkout's projects/cmake (with Lua, net and SSL) and angel linked statically against them
+# (angel/CMakeLists.txt). The dependencies only Angel needs (OpenSSL, Lua, LZMA, zlib, bzip2) are there with the option
+# alone, so the library's consumers do not get them.
 [recipe]
 api = 1
 library = "sonia-prime"
@@ -27,6 +34,9 @@ cxx-standard = ">= 23"
 git = "https://github.com/apotocki/sonia-prime"
 commit = "bcaf44638e5433c6087db6317b1aeba046a9b62b"
 
+[tool]
+programs = ["angel"]
+
 [platforms]
 supported = ["linux"]
 build-on = ["linux/gcc", "linux/clang"]
@@ -36,12 +46,18 @@ type = "bool"
 default = false
 doc = "The headers alone, nothing built: for a static library compiled against them (annium's) whose consumer links the core of sonia-prime itself. The product SoniaPrimeCore is not there."
 
+[options.angel]
+type = "bool"
+default = false
+doc = "Angel, the console host of sonia-prime, as the program of the recipe's tool slice (deliver = [\"angel\"]), with the dependencies it alone needs: OpenSSL, Lua, LZMA, zlib and bzip2. Required where sonia-prime is a tool."
+
 # the headers include Boost's, numetron's (with the defines of its product), dataforge's and lexertl's (the JSON, XML and
-# template parsers); the core links Boost's libraries, SoniaPrimeTests Boost.Test's
+# template parsers); the core links Boost's libraries, SoniaPrimeTests Boost.Test's, Angel also random and regex (a
+# requirement cannot depend on an option)
 [deps.boost]
 version = "~> 1.92"
 default-recipe = "apotocki/boost"
-requires-options = { libraries = ["context", "log", "program_options", "serialization", "test", "thread"] }
+requires-options = { libraries = ["context", "log", "program_options", "random", "regex", "serialization", "test", "thread"] }
 
 [deps.numetron]
 version = "~> 0.1.2"
@@ -54,6 +70,32 @@ default-recipe = "apotocki/dataforge"
 [deps.lexertl]
 version = "~> 1.3.6"
 default-recipe = "apotocki/lexertl"
+
+# Angel's alone (sonia-prime-lib and sonia-prime of projects/cmake)
+[deps.openssl]
+version = "~> 4.1"
+default-recipe = "apotocki/openssl"
+when = { option = "angel" }
+
+[deps.lua]
+version = "~> 5.5"
+default-recipe = "apotocki/lua"
+when = { option = "angel" }
+
+[deps.lzma]
+version = "~> 5.8"
+default-recipe = "apotocki/lzma"
+when = { option = "angel" }
+
+[deps.zlib]
+version = ">= 1.3"
+default-recipe = "apotocki/zlib"
+when = { option = "angel" }
+
+[deps.bzip2]
+version = "~> 1.0"
+default-recipe = "apotocki/bzip2"
+when = { option = "angel" }
 
 [toolchains]
 cmake = { version = ">= 3.25", default-recipe = "apotocki/cmake" }
@@ -95,3 +137,7 @@ libraries = ["sonia-prime-tests-main"]
 headers = false
 depends = ["SoniaPrimeTests"]
 when = { not = { option = "headers-only" } }
+
+# publication builds Angel too, its dependencies included
+[[publish.check]]
+options = { angel = true }

@@ -34,33 +34,33 @@ public:
         plex_->lookup(*token_);
     }
 
-    inline bool empty() const
+    inline bool empty() const noexcept
     { 
         return !plex_ || token_->first == token_->eoi;
     }
 
-    void operator= (lexertl_iterator const& rhs)
+    inline void operator= (lexertl_iterator const& rhs)
     {
         plex_ = rhs.plex_;
         token_ = rhs.token_;
     }
 
-    void clear_queue() {}
+    inline void clear_queue() noexcept {}
 
 private:
-    bool equal(lexertl_iterator const& rhs) const noexcept
+    inline bool equal(lexertl_iterator const& rhs) const noexcept
     {
         if (rhs.empty()) return empty();
         if (empty()) return false;
         return token_->first == rhs.token_->first;
     }
 
-    void increment()
+    inline void increment()
     {
         plex_->lookup(*token_);
     }
 
-    typename lexertl_iterator::value_type const& dereference() const { return *token_; }
+    inline typename lexertl_iterator::value_type const& dereference() const { return *token_; }
 
     LexerT const* plex_;
     optional<ValueT> token_;
@@ -82,16 +82,16 @@ public:
 
     // prototype
     template <typename RulesT>
-    static void build_rules(RulesT & rules) {}
+    inline static void build_rules(RulesT &) {}
 
     iterator begin(IteratorT b, IteratorT const& e) const
     {
         return iterator(b, e, static_cast<DerivedT const&>(*this));
     }
 
-    iterator end() const { return iterator(); }
+    inline iterator end() const noexcept { return iterator(); }
 
-    void lookup(token_type & result) const
+    inline void lookup(token_type & result) const
     {
         lexertl::lookup(state_machine_, result);
     }

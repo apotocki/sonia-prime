@@ -126,7 +126,12 @@ void jni_invoker::delete_ref(jobject ref, bool weak) noexcept
 	bool attached = false;
 	jint res = jvm->GetEnv((void**)&penv, JNI_VERSION_1_6);
 	if (res == JNI_EDETACHED) {
+		// the NDK's jni.h takes JNIEnv**, the JDK's void** (as jni_env.cpp)
+#ifdef __ANDROID__
+		if (jvm->AttachCurrentThread(&penv, nullptr) != JNI_OK) {
+#else
 		if (jvm->AttachCurrentThread((void**)&penv, nullptr) != JNI_OK) {
+#endif
 			GLOBAL_LOG_ERROR() << "jni_invoker: can't attach the thread to release a Java object reference";
 			return;
 		}

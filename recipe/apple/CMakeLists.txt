@@ -1,7 +1,10 @@
 # The core of sonia-prime for otok (build.lua runs it from the recipe's directory, the checkout as SONIA_SOURCE): the
 # static library sonia-prime of fibers, services, logging, invocation, JSON and MVVM, which needs Boost alone besides
-# the headers of numetron and dataforge; lua, net, ssl and the services built on them are not in it. Beside it the
-# static libraries sonia-prime-tests, the Boost.Test runner of sonia's tests (applied/tests_external.cpp), and
+# the headers of numetron and dataforge, and the parts of SONIA_FEATURES (the option features of recipe.toml, checked by
+# build.lua) with the headers of their dependencies (SONIA_FEATURE_INCLUDES; their defines are in the toolchain's
+# flags). A part left out is compiled out of the rest by its SONIA_NO_* (prime_bundle.cpp installs only the services
+# there are), as the NO_* switches of projects/cmake do; the headers do not depend on them. Beside it the static
+# libraries sonia-prime-tests, the Boost.Test runner of sonia's tests (applied/tests_external.cpp), and
 # sonia-prime-tests-main, its main (applied/tests_main.cpp).
 # The same file in recipe/windows, recipe/linux, recipe/android and recipe/apple: keep them identical.
 cmake_minimum_required(VERSION 3.25)
@@ -70,9 +73,152 @@ else()
         ${S}/sonia/sys/linux/linux_timer.cpp
         ${S}/sonia/sys/linux/signals_api.cpp
     )
+    if (ANDROID)
+        # the JNI invocation of the Java side and the logcat sink
+        list(APPEND SOURCES
+            ${S}/sonia/java/jni_env.cpp
+            ${S}/sonia/utility/invocation/jni_decoder.cpp
+            ${S}/sonia/utility/invocation/jni_encoder.cpp
+            ${S}/sonia/utility/invocation/jni_invoker.cpp
+            ${S}/sonia/logger/android_sink.cpp
+        )
+    endif()
+endif()
+
+# the features: each adds its sources, or defines its SONIA_NO_* when left out
+set(FEATURE_DEFINES)
+macro(sonia_feature name no_define)
+    if ("${name}" IN_LIST SONIA_FEATURES)
+        list(APPEND SOURCES ${ARGN})
+    elseif (NOT "${no_define}" STREQUAL "")
+        list(APPEND FEATURE_DEFINES ${no_define})
+    endif()
+endmacro()
+
+# services: the prime bundle (prime_bundle.cpp) with the scheduler and auth services, the schedulers, parameters,
+# files and the free space of a volume (sal of the platform)
+if (WIN32)
+    set(_platform_services ${S}/sonia/sys/windows/path.cpp)
+elseif (APPLE)
+    set(_platform_services ${S}/sonia/sal/macos_sal.cpp)
+else()
+    set(_platform_services ${S}/sonia/sal/linux_sal.cpp)
+endif()
+sonia_feature(services SONIA_NO_PRIME_BUNDLE
+    ${S}/sonia/services/prime_bundle.cpp
+    ${S}/sonia/services/scheduler/basic_scheduler.cpp
+    ${S}/sonia/services/scheduler/fiber_work_stealing_scheduler.cpp
+    ${S}/sonia/services/scheduler/scheduler_service.cpp
+    ${S}/sonia/services/scheduler/scheduler_service_builder.cpp
+    ${S}/sonia/services/auth/auth_service.cpp
+    ${S}/sonia/services/auth/auth_service_builder.cpp
+    ${S}/sonia/services/io/file.cpp
+    ${S}/sonia/utility/parameters/parameters.cpp
+    ${_platform_services}
+)
+
+# archive: the tar and archive iterators (zlib, bzip2, LZMA)
+sonia_feature(archive ""
+    ${S}/sonia/utility/iterators/tar_iterator.cpp
+    ${S}/sonia/utility/iterators/archive_extract_iterator.cpp
+)
+
+# net: uri, sockets, HTTP, and the services io, net-server, http-server, http-static and http-auth
+if (WIN32)
+    set(_platform_io ${S}/sonia/services/io/io_factory_win.cpp)
+elseif (APPLE)
+    set(_platform_io ${S}/sonia/services/io/io_factory_macos.cpp)
+else()
+    set(_platform_io ${S}/sonia/services/io/io_factory_linux.cpp)
+endif()
+sonia_feature(net SONIA_NO_NET
+    ${S}/sonia/sal/sal.cpp
+    ${S}/sonia/net/uri.cpp
+    ${S}/sonia/net/http/http.cpp
+    ${S}/sonia/net/http/http_message.cpp
+    ${S}/sonia/net/http/sonnet.cpp
+    ${S}/sonia/services/io/io_factory.cpp
+    ${S}/sonia/services/io/socket_address.cpp
+    ${S}/sonia/services/io/io_service.cpp
+    ${S}/sonia/services/io/io_service_builder.cpp
+    ${S}/sonia/services/net/net_service.cpp
+    ${S}/sonia/services/net/net_service_builder.cpp
+    ${S}/sonia/services/net/http/mime_mapping.cpp
+    ${S}/sonia/services/net/http/http_connector.cpp
+    ${S}/sonia/services/net/http/http_connector_builder.cpp
+    ${S}/sonia/services/net/http/http_static_application.cpp
+    ${S}/sonia/services/net/http/http_static_application_builder.cpp
+    ${S}/sonia/services/net/http/http_digest_authentication_application.cpp
+    ${S}/sonia/services/net/http/http_digest_authentication_application_builder.cpp
+    ${_platform_io}
+)
+sonia_feature(io-cache SONIA_NO_IO_CACHE
+    ${S}/sonia/services/io/io_cache_service.cpp
+    ${S}/sonia/services/io/io_cache_service_builder.cpp
+)
+sonia_feature(http-default SONIA_NO_HTTP_DEFAULT
+    ${S}/sonia/services/net/http/http_default_application.cpp
+    ${S}/sonia/services/net/http/http_default_application_builder.cpp
+)
+sonia_feature(echo SONIA_NO_ECHO
+    ${S}/sonia/services/net/echo/echo_connector.cpp
+    ${S}/sonia/services/net/echo/echo_connector_builder.cpp
+)
+sonia_feature(transceiver SONIA_NO_TRANSCEIVER
+    ${S}/sonia/services/transceiver/transceiver_builder.cpp
+    ${S}/sonia/services/transceiver/transceiver_service.cpp
+)
+# ssl: the SSL sockets and the service io-ssl (OpenSSL)
+sonia_feature(ssl SONIA_NO_SSL
+    ${S}/sonia/services/io/io_ssl_factory.cpp
+    ${S}/sonia/services/io/io_ssl_service_builder.cpp
+)
+sonia_feature(registry SONIA_NO_REGISTRY
+    ${S}/sonia/services/registry/registry_service.cpp
+    ${S}/sonia/services/registry/registry_service_builder.cpp
+)
+sonia_feature(bookkeeper SONIA_NO_BOOKKEEPER
+    ${S}/sonia/services/bookkeeper/bookkeeper_service.cpp
+    ${S}/sonia/services/bookkeeper/bookkeeper_service_builder.cpp
+)
+# lua: Lua, its view model and the template engine
+sonia_feature(lua SONIA_NO_LUA
+    ${S}/sonia/utility/lua/lua.cpp
+    ${S}/sonia/utility/lua/variant_lib.cpp
+    ${S}/sonia/utility/lua/bigint_lib.cpp
+    ${S}/sonia/utility/lua/sonia_lib.cpp
+    ${S}/sonia/utility/mvvm/lua_view_model.cpp
+    ${S}/sonia/utility/template-engine/compound.cpp
+    ${S}/sonia/utility/template-engine/code_element.cpp
+    ${S}/sonia/utility/template-engine/document_element.cpp
+    ${S}/sonia/utility/template-engine/foreach_element.cpp
+    ${S}/sonia/utility/template-engine/file_template_element.cpp
+    ${S}/sonia/utility/template-engine/lua_build_visitor.cpp
+    ${S}/sonia/utility/template-engine/templated_unit.cpp
+    ${S}/sonia/utility/template-engine/templated_bunch.cpp
+)
+sonia_feature(tenger SONIA_NO_TENGER
+    ${S}/sonia/services/tenger/tenger_service.cpp
+    ${S}/sonia/services/tenger/tenger_service_builder.cpp
+)
+# xmlbuilder: the SAX-style XML parser; with lua also the XML-to-objects builder of the template engine
+sonia_feature(xmlbuilder ""
+    ${S}/sonia/utility/xmlbuilder/xmlbuilder.cpp
+    ${S}/sonia/utility/xmlbuilder/detail/xmlbuilder_model.cpp
+)
+if ("xmlbuilder" IN_LIST SONIA_FEATURES AND "lua" IN_LIST SONIA_FEATURES)
+    list(APPEND SOURCES
+        ${S}/sonia/utility/xmlbuilder/advxmlbuilder.cpp
+        ${S}/sonia/utility/xmlbuilder/bunch_builder.cpp
+        ${S}/sonia/utility/xmlbuilder/attr_parser.cpp
+        ${S}/sonia/utility/xmlbuilder/basic_attribute_resolver.cpp
+        ${S}/sonia/utility/xmlbuilder/ui_attribute_resolver.cpp
+        ${S}/sonia/utility/xmlbuilder/detail/xmlbuilder_types.cpp
+    )
 endif()
 
 add_library(sonia-prime STATIC ${SOURCES})
+target_include_directories(sonia-prime PRIVATE ${SONIA_FEATURE_INCLUDES})
 set(TARGETS sonia-prime)
 # no tests runner on Apple (recipe/apple/recipe.toml): its symbols meet those of Boost.Test's own libraries in an app
 if (NOT APPLE)
@@ -86,7 +232,7 @@ foreach (target ${TARGETS})
     # the checkout's root for build_config.hpp (bundle.cpp, environment.cpp); the dependencies' headers (Boost,
     # numetron, dataforge, lexertl for the JSON parser) from build.lua
     target_include_directories(${target} PRIVATE ${S} ${SONIA_DEPENDENCY_INCLUDES})
-    target_compile_definitions(${target} PRIVATE SONIA_PRIME_STATIC SONIA_NO_PRIME_BUNDLE)
+    target_compile_definitions(${target} PRIVATE SONIA_PRIME_STATIC ${FEATURE_DEFINES})
     # Boost's DLLs and shared libraries: their names and namespaces differ from the static ones' (Boost.Log's v2_mt
     # against v2s_mt), so the code must be compiled for the Boost it is linked with (build.lua: SONIA_BOOST_DYNAMIC)
     if (SONIA_BOOST_DYNAMIC)

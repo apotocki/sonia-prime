@@ -1,15 +1,15 @@
 # sonia-prime: fibers, services, logging, invocation, JSON and MVVM of the Sonia.one framework, C++23. The recipe
 # installs the headers (sonia/, agnostic/, applied/) and builds the static library of the core (the recipe's
-# CMakeLists.txt): what a consumer such as annium-lang links, with Boost, numetron, dataforge and lexertl;
-# lua, net, ssl and the services built on them are not in it. With the option headers-only nothing is built: the
-# headers alone, for a static library compiled against them whose consumer links the core itself. The Windows variant;
-# recipe/windows, recipe/linux, recipe/android and recipe/apple differ only in [platforms] (and the privacy manifest
-# of Apple).
+# CMakeLists.txt): what a consumer such as annium-lang links, with Boost, numetron, dataforge and lexertl; the option
+# features adds the parts the consumers need (the prime bundle and its services, net, archives, Lua, SSL, ...), as the
+# NO_* switches of projects/cmake do. With the option headers-only nothing is built: the headers alone, for a static
+# library compiled against them whose consumer links the core itself. The Windows variant; recipe/windows, recipe/linux,
+# recipe/android and recipe/apple differ only in [platforms] (and the privacy manifest of Apple).
 [recipe]
 api = 1
 library = "sonia-prime"
 name = "sonia-prime"
-version = "0.1.1"
+version = "0.1.2"
 revision = 1
 license = "GPL-3.0-only"
 license-files = ["LICENSE"]
@@ -25,7 +25,7 @@ cxx-standard = ">= 23"
 # version 0.0.0 stands for "never published": the first publication is VERSION.0.
 [source]
 git = "https://github.com/apotocki/sonia-prime"
-commit = "2c76208864610af88fb853c002a1f2b72133fa80"
+commit = "b360d41846dace4c2046c05d54b04e1f3628f1f6"
 
 [platforms]
 supported = ["windows"]
@@ -37,12 +37,20 @@ type = "bool"
 default = false
 doc = "The headers alone, nothing built: for a static library compiled against them (annium's) whose consumer links the core of sonia-prime itself. The product SoniaPrimeCore is not there."
 
-# the headers include Boost's, numetron's (with the defines of its product), dataforge's and lexertl's (the JSON, XML and
-# template parsers); the core links Boost's libraries, SoniaPrimeTests Boost.Test's
+[options.features]
+type = "list"
+values = ["services", "archive", "net", "io-cache", "http-default", "echo", "transceiver", "ssl", "registry", "bookkeeper", "lua", "tenger", "xmlbuilder"]
+default = []
+additive = true
+doc = "The parts of sonia-prime built into its library besides the core (fibers, services, logging, invocation, JSON, MVVM), as the NO_* switches of projects/cmake choose them; a consumer asks for those it needs, the requests are united. services: the prime bundle (prime_bundle) with the services scheduler and auth, the schedulers, parameters, files; archive: the tar and archive iterators (zlib, bzip2, LZMA); net (needs services): uri, sockets, HTTP, the services io, net-server, http-server, http-static and http-auth; io-cache, http-default, echo, transceiver (each needs net): those services; ssl (needs net): io-ssl with OpenSSL; registry, bookkeeper (each needs services): those services; lua: Lua, its view model and the template engine; tenger (needs lua and services): the service tenger; xmlbuilder: the XML parser, with lua also its builder of objects. A service left out is not installed by the prime bundle. Not with headers-only."
+
+# the headers include Boost's, numetron's (with the defines of its product), dataforge's and lexertl's (the JSON, XML
+# and template parsers); the core links Boost's libraries (random: the digest authentication of the feature net),
+# SoniaPrimeTests Boost.Test's
 [deps.boost]
 version = "~> 1.92"
 default-recipe = "apotocki/boost"
-requires-options = { libraries = ["context", "log", "program_options", "serialization", "test", "thread"] }
+requires-options = { libraries = ["context", "log", "program_options", "random", "serialization", "test", "thread"] }
 
 [deps.numetron]
 version = "~> 0.1.2"
@@ -55,6 +63,32 @@ default-recipe = "apotocki/dataforge"
 [deps.lexertl]
 version = "~> 1.3.6"
 default-recipe = "apotocki/lexertl"
+
+# the features' (features: archive, ssl, lua)
+[deps.lzma]
+version = "~> 5.8"
+default-recipe = "apotocki/lzma"
+when = { option = "features", has = "archive" }
+
+[deps.bzip2]
+version = "~> 1.0"
+default-recipe = "apotocki/bzip2"
+when = { option = "features", has = "archive" }
+
+[deps.zlib]
+version = ">= 1.3"
+default-recipe = "apotocki/zlib"
+when = { option = "features", has = "archive" }
+
+[deps.openssl]
+version = "~> 4.1"
+default-recipe = "apotocki/openssl"
+when = { option = "features", has = "ssl" }
+
+[deps.lua]
+version = "~> 5.5"
+default-recipe = "apotocki/lua"
+when = { option = "features", has = "lua" }
 
 [toolchains]
 cmake = { version = ">= 3.25", default-recipe = "apotocki/cmake" }
@@ -75,8 +109,9 @@ depends = ["SoniaPrime"]
 when = { not = { option = "headers-only" } }
 # what the headers must know of the library: that it is static (SONIA_PRIME_API of sonia/prime_config.hpp)
 defines = ["SONIA_PRIME_STATIC"]
-# WaitOnAddress of Boost.Log
-link = { libraries = ["synchronization"] }
+# WaitOnAddress of Boost.Log; the sockets of net
+link = { libraries = ["synchronization",
+    { library = "ws2_32", when = { option = "features", has = "net" } }] }
 
 # the Boost.Test runner of sonia's tests (applied/tests_external.cpp, whose header applied/tests_external.hpp is in
 # SoniaPrime): run_tests, for a test program whose test cases register themselves (BOOST_AUTO_TEST_CASE); the consumer
@@ -97,3 +132,7 @@ libraries = ["sonia-prime-tests-main"]
 headers = false
 depends = ["SoniaPrimeTests"]
 when = { not = { option = "headers-only" } }
+
+# publication builds every feature too, their dependencies included
+[[publish.check]]
+options = { features = ["services", "archive", "net", "io-cache", "http-default", "echo", "transceiver", "ssl", "registry", "bookkeeper", "lua", "tenger", "xmlbuilder"] }

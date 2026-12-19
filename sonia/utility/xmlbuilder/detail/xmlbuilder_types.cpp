@@ -8,22 +8,7 @@
 #include <cstdlib>
 #include <boost/algorithm/string/trim_all.hpp>
 
-#if __APPLE__ || __ANDROID__
-#include <boost/algorithm/string/split.hpp>
-namespace std::views {
-
-template <typename RangeT>
-std::vector<RangeT> split(RangeT rng, RangeT delim)
-{
-    std::vector<RangeT> result;
-    boost::split(result, rng, boost::is_any_of(delim));
-    return result;
-}
-
-}
-#else
-#   include <ranges>
-#endif
+#include <ranges>
 
 namespace sonia::xmlbuilder::detail {
 

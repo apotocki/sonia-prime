@@ -11,21 +11,7 @@
 
 #include <boost/algorithm/string.hpp>
 
-#if __ANDROID__
-namespace std::views {
-
-template <typename RangeT>
-std::vector<RangeT> split(RangeT rng, RangeT delim)
-{
-    std::vector<RangeT> result;
-    boost::split(result, rng, boost::is_any_of(delim));
-    return result;
-}
-
-}
-#else
-#   include <ranges>
-#endif
+#include <ranges>
 
 namespace sonia::xmlbuilder {
 

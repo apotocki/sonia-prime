@@ -49,10 +49,10 @@ doc = "The headers alone, nothing built: for a static library compiled against t
 
 [options.features]
 type = "list"
-values = ["services", "archive", "net", "io-cache", "http-default", "echo", "transceiver", "ssl", "registry", "bookkeeper", "lua", "tenger", "xmlbuilder"]
+values = ["services", "archive", "net", "io-cache", "http-default", "echo", "transceiver", "ssl", "registry", "bookkeeper", "lua", "tenger", "xmlbuilder", "icu"]
 default = []
 additive = true
-doc = "The parts of sonia-prime built into its library besides the core (fibers, services, logging, invocation, JSON, MVVM), as the NO_* switches of projects/cmake choose them; a consumer asks for those it needs, the requests are united. services: the prime bundle (prime_bundle) with the services scheduler and auth, the schedulers, parameters, files; archive: the tar and archive iterators (zlib, bzip2, LZMA); net (needs services): uri, sockets, HTTP, the services io, net-server, http-server, http-static and http-auth; io-cache, http-default, echo, transceiver (each needs net): those services; ssl (needs net): io-ssl with OpenSSL; registry, bookkeeper (each needs services): those services; lua: Lua, its view model and the template engine; tenger (needs lua and services): the service tenger; xmlbuilder: the XML parser, with lua also its builder of objects. A service left out is not installed by the prime bundle. Not with headers-only."
+doc = "The parts of sonia-prime built into its library besides the core (fibers, services, logging, invocation, JSON, MVVM), as the NO_* switches of projects/cmake choose them; a consumer asks for those it needs, the requests are united. services: the prime bundle (prime_bundle) with the services scheduler and auth, the schedulers, parameters, files; archive: the tar and archive iterators (zlib, bzip2, LZMA); net (needs services): uri, sockets, HTTP, the services io, net-server, http-server, http-static and http-auth; io-cache, http-default, echo, transceiver (each needs net): those services; ssl (needs net): io-ssl with OpenSSL; registry, bookkeeper (each needs services): those services; lua: Lua, its view model and the template engine; tenger (needs lua and services): the service tenger; xmlbuilder: the XML parser, with lua also its builder of objects; icu: the environment sets ICU's data directory (its option icu-data-path) and initializes ICU. A service left out is not installed by the prime bundle. Not with headers-only."
 
 [options.angel]
 type = "bool"
@@ -79,7 +79,7 @@ default-recipe = "apotocki/dataforge"
 version = "~> 1.3.6"
 default-recipe = "apotocki/lexertl"
 
-# the features' (archive, ssl, lua), which Angel needs too (the option angel requires them)
+# the features' (archive, ssl, lua, icu), the first three of which Angel needs too (the option angel requires them)
 [deps.openssl]
 version = "~> 4.1"
 default-recipe = "apotocki/openssl"
@@ -89,6 +89,11 @@ when = { option = "features", has = "ssl" }
 version = "~> 5.5"
 default-recipe = "apotocki/lua"
 when = { option = "features", has = "lua" }
+
+[deps.icu4c]
+version = "~> 79.1"
+default-recipe = "apotocki/icu4c"
+when = { option = "features", has = "icu" }
 
 [deps.lzma]
 version = "~> 5.8"
@@ -148,4 +153,4 @@ when = { not = { option = "headers-only" } }
 
 # publication builds Angel and every feature too, their dependencies included
 [[publish.check]]
-options = { angel = true, features = ["services", "archive", "net", "io-cache", "http-default", "echo", "transceiver", "ssl", "registry", "bookkeeper", "lua", "tenger", "xmlbuilder"] }
+options = { angel = true, features = ["services", "archive", "net", "io-cache", "http-default", "echo", "transceiver", "ssl", "registry", "bookkeeper", "lua", "tenger", "xmlbuilder", "icu"] }

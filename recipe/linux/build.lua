@@ -2,7 +2,7 @@
 -- headers-only is on, the static library of its core through the recipe's CMakeLists.txt (from the recipe's directory,
 -- with the checkout as SONIA_SOURCE). With headers-only the package is the headers slice alone (recipe-toml.md 11.3).
 -- The library holds the core and the parts of the option features (SONIA_FEATURES), compiled with the headers of the
--- dependencies those bring (zlib, bzip2, LZMA, OpenSSL, Lua; zlib's are the system's where the recipe has none).
+-- dependencies those bring (zlib, bzip2, LZMA, OpenSSL, Lua, ICU; zlib's are the system's where the recipe has none).
 -- The same file in recipe/windows, recipe/linux, recipe/android and recipe/apple: keep them identical, but for Angel
 -- (build_angel), which this Linux variant alone builds: in the tool slice, with the option angel.
 
@@ -86,7 +86,7 @@ function build(slice, options, deps)
     local includes = {}
     for _, name in ipairs({ "boost", "numetron", "dataforge", "lexertl" }) do table.insert(includes, deps[name].include) end
     local feature_includes = {}
-    for _, name in ipairs({ "zlib", "bzip2", "lzma", "openssl", "lua" }) do
+    for _, name in ipairs({ "zlib", "bzip2", "lzma", "openssl", "lua", "icu4c" }) do
         if deps[name] then table.insert(feature_includes, deps[name].include) end
     end
     otok.cmake{ source = slice.recipe, defines = {

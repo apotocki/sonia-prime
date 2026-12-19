@@ -217,6 +217,11 @@ if ("xmlbuilder" IN_LIST SONIA_FEATURES AND "lua" IN_LIST SONIA_FEATURES)
     )
 endif()
 
+# icu: the environment sets ICU's data directory (its option icu-data-path) and initializes ICU (environment.cpp)
+if ("icu" IN_LIST SONIA_FEATURES)
+    list(APPEND FEATURE_DEFINES HAS_ICU)
+endif()
+
 add_library(sonia-prime STATIC ${SOURCES})
 target_include_directories(sonia-prime PRIVATE ${SONIA_FEATURE_INCLUDES})
 set(TARGETS sonia-prime)

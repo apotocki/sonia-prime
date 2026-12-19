@@ -3,9 +3,12 @@
 # the headers of numetron and dataforge, and the parts of SONIA_FEATURES (the option features of recipe.toml, checked by
 # build.lua) with the headers of their dependencies (SONIA_FEATURE_INCLUDES; their defines are in the toolchain's
 # flags). A part left out is compiled out of the rest by its SONIA_NO_* (prime_bundle.cpp installs only the services
-# there are), as the NO_* switches of projects/cmake do; the headers do not depend on them. Beside it the static
-# libraries sonia-prime-tests, the Boost.Test runner of sonia's tests (applied/tests_external.cpp), and
-# sonia-prime-tests-main, its main (applied/tests_main.cpp).
+# there are), as the NO_* switches of projects/cmake do; the headers do not depend on them. On Windows the core is two
+# libraries, as the workspace's projects/vs builds it: sonia-prime, what the modules of a process share (the service
+# locator, the environment and its services, invocation, the fibers' shared context), and sonia-prime-lib, the rest,
+# which every module links itself; with SONIA_DYNAMIC (build.lua: the dynamic linkage) sonia-prime is sonia-prime.dll,
+# which an executable and its DLLs share. Beside them the static libraries sonia-prime-tests, the Boost.Test runner of
+# sonia's tests (applied/tests_external.cpp), and sonia-prime-tests-main, its main (applied/tests_main.cpp).
 # The same file in recipe/windows, recipe/linux, recipe/android and recipe/apple: keep them identical.
 cmake_minimum_required(VERSION 3.25)
 project(sonia-prime LANGUAGES C CXX)
@@ -222,9 +225,77 @@ if ("icu" IN_LIST SONIA_FEATURES)
     list(APPEND FEATURE_DEFINES HAS_ICU)
 endif()
 
-add_library(sonia-prime STATIC ${SOURCES})
-target_include_directories(sonia-prime PRIVATE ${SONIA_FEATURE_INCLUDES})
-set(TARGETS sonia-prime)
+# Windows: the sources of sonia-prime, those of projects/vs/sonia-prime (the others are sonia-prime-lib's)
+set(SHARED_SOURCES
+    ${S}/sonia/fibers/context_shared.cpp
+    ${S}/sonia/fibers/default_stack.cpp
+    ${S}/sonia/services/auth/auth_service.cpp
+    ${S}/sonia/services/auth/auth_service_builder.cpp
+    ${S}/sonia/services/basic_service_factory.cpp
+    ${S}/sonia/services/bookkeeper/bookkeeper_service.cpp
+    ${S}/sonia/services/bookkeeper/bookkeeper_service_builder.cpp
+    ${S}/sonia/services/environment.cpp
+    ${S}/sonia/services/io/io_cache_service.cpp
+    ${S}/sonia/services/io/io_cache_service_builder.cpp
+    ${S}/sonia/services/io/io_service.cpp
+    ${S}/sonia/services/io/io_service_builder.cpp
+    ${S}/sonia/services/io/io_ssl_service_builder.cpp
+    ${S}/sonia/services/local_service_registry.cpp
+    ${S}/sonia/services/net/echo/echo_connector.cpp
+    ${S}/sonia/services/net/echo/echo_connector_builder.cpp
+    ${S}/sonia/services/net/http/http_connector.cpp
+    ${S}/sonia/services/net/http/http_connector_builder.cpp
+    ${S}/sonia/services/net/http/http_default_application.cpp
+    ${S}/sonia/services/net/http/http_default_application_builder.cpp
+    ${S}/sonia/services/net/http/http_digest_authentication_application.cpp
+    ${S}/sonia/services/net/http/http_digest_authentication_application_builder.cpp
+    ${S}/sonia/services/net/http/http_static_application.cpp
+    ${S}/sonia/services/net/http/http_static_application_builder.cpp
+    ${S}/sonia/services/net/net_service.cpp
+    ${S}/sonia/services/net/net_service_builder.cpp
+    ${S}/sonia/services/prime_bundle.cpp
+    ${S}/sonia/services/registry/registry_service.cpp
+    ${S}/sonia/services/registry/registry_service_builder.cpp
+    ${S}/sonia/services/scheduler/scheduler_service.cpp
+    ${S}/sonia/services/scheduler/scheduler_service_builder.cpp
+    ${S}/sonia/services/service_locator.cpp
+    ${S}/sonia/services/services.cpp
+    ${S}/sonia/services/services_host.cpp
+    ${S}/sonia/services/tenger/tenger_service.cpp
+    ${S}/sonia/services/tenger/tenger_service_builder.cpp
+    ${S}/sonia/services/transceiver/transceiver_builder.cpp
+    ${S}/sonia/services/transceiver/transceiver_service.cpp
+    ${S}/sonia/utility/invocation/invocation.cpp
+)
+if (WIN32)
+    set(CORE_SOURCES)
+    set(LIB_SOURCES)
+    foreach (_source ${SOURCES})
+        if (_source IN_LIST SHARED_SOURCES)
+            list(APPEND CORE_SOURCES ${_source})
+        else()
+            list(APPEND LIB_SOURCES ${_source})
+        endif()
+    endforeach()
+    add_library(sonia-prime-lib STATIC ${LIB_SOURCES})
+    if (SONIA_DYNAMIC)
+        # start_environment of applied/embedded.cpp: the C entry of the DLL
+        add_library(sonia-prime SHARED ${CORE_SOURCES} ${S}/applied/dllmain.cpp ${S}/applied/embedded.cpp)
+        # the dependencies' libraries (build.lua), and WaitOnAddress of Boost.Log; the sockets come by #pragma comment
+        target_link_libraries(sonia-prime PRIVATE sonia-prime-lib ${SONIA_DEPENDENCY_LIBRARIES} synchronization)
+    else()
+        add_library(sonia-prime STATIC ${CORE_SOURCES})
+    endif()
+    set(CORE_TARGETS sonia-prime sonia-prime-lib)
+else()
+    add_library(sonia-prime STATIC ${SOURCES})
+    set(CORE_TARGETS sonia-prime)
+endif()
+foreach (target ${CORE_TARGETS})
+    target_include_directories(${target} PRIVATE ${SONIA_FEATURE_INCLUDES})
+    target_compile_definitions(${target} PRIVATE ${FEATURE_DEFINES})
+endforeach()
+set(TARGETS ${CORE_TARGETS})
 # no tests runner on Apple (recipe/apple/recipe.toml): its symbols meet those of Boost.Test's own libraries in an app
 if (NOT APPLE)
     add_library(sonia-prime-tests STATIC ${S}/applied/tests_external.cpp)
@@ -237,7 +308,12 @@ foreach (target ${TARGETS})
     # the checkout's root for build_config.hpp (bundle.cpp, environment.cpp); the dependencies' headers (Boost,
     # numetron, dataforge, lexertl for the JSON parser) from build.lua
     target_include_directories(${target} PRIVATE ${S} ${SONIA_DEPENDENCY_INCLUDES})
-    target_compile_definitions(${target} PRIVATE SONIA_PRIME_STATIC ${FEATURE_DEFINES})
+    # SONIA_PRIME_API of sonia/prime_config.hpp: exported from the DLL, empty in the static libraries
+    if (SONIA_DYNAMIC AND target STREQUAL "sonia-prime")
+        target_compile_definitions(${target} PRIVATE SONIA_PRIME_EXPORTS)
+    else()
+        target_compile_definitions(${target} PRIVATE SONIA_PRIME_STATIC)
+    endif()
     # Boost's DLLs and shared libraries: their names and namespaces differ from the static ones' (Boost.Log's v2_mt
     # against v2s_mt), so the code must be compiled for the Boost it is linked with (build.lua: SONIA_BOOST_DYNAMIC)
     if (SONIA_BOOST_DYNAMIC)
@@ -259,4 +335,7 @@ foreach (target ${TARGETS})
         VISIBILITY_INLINES_HIDDEN ON)
 endforeach()
 
-install(TARGETS ${TARGETS} ARCHIVE DESTINATION lib)
+install(TARGETS ${TARGETS} ARCHIVE DESTINATION lib RUNTIME DESTINATION bin)
+if (SONIA_DYNAMIC AND MSVC)
+    install(FILES $<TARGET_PDB_FILE:sonia-prime> DESTINATION bin OPTIONAL)
+endif()

@@ -247,6 +247,11 @@ foreach (target ${TARGETS})
         target_compile_definitions(${target} PRIVATE BOOST_STACKTRACE_GNU_SOURCE_NOT_REQUIRED)
         target_compile_options(${target} PRIVATE -fblocks)
     endif()
+    # hidden visibility: a dynamic library linking the static one and exporting its symbols (efs-core of potohex:
+    # `export = true`, otok-toml.md 5.2) exports only those marked so - the JNI entry points (JNIEXPORT), get_bundle
+    # (BOOST_SYMBOL_EXPORT) -, not the whole library
+    set_target_properties(${target} PROPERTIES C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON)
 endforeach()
 
 install(TARGETS ${TARGETS} ARCHIVE DESTINATION lib)

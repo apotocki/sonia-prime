@@ -10,13 +10,15 @@ api = 1
 library = "sonia-prime"
 name = "sonia-prime"
 version = "0.1.3"
-revision = 1
+revision = 2
 license = "GPL-3.0-only"
 license-files = ["LICENSE"]
 homepage = "https://github.com/apotocki/sonia-prime"
 description = "sonia-prime: fibers, services, logging, invocation, JSON and MVVM of the Sonia.one framework (C++23)."
 keywords = ["fibers", "services", "logging", "json", "mvvm"]
-linkage = ["static"]
+# dynamic: sonia-prime.dll, the part the modules of a process share (an executable and its DLLs, as the workspace's
+# projects/vs build it), with the static sonia-prime-lib beside it (CMakeLists.txt)
+linkage = ["static", "dynamic"]
 cxx-standard = ">= 23"
 
 # The recipe lives in sonia-prime's own repository (recipe/windows/), so the commit it builds is an earlier one of the
@@ -105,15 +107,17 @@ name = "SoniaPrime"
 libraries = []
 link = { runtime = "c++" }
 
-# the core: its library, with the headers of SoniaPrime
+# the core: its libraries, with the headers of SoniaPrime: sonia-prime (the DLL with the dynamic linkage) and
+# sonia-prime-lib, which every module links itself
 [[product]]
 name = "SoniaPrimeCore"
-libraries = ["sonia-prime"]
+libraries = ["sonia-prime", "sonia-prime-lib"]
 headers = false
 depends = ["SoniaPrime"]
 when = { not = { option = "headers-only" } }
-# what the headers must know of the library: that it is static (SONIA_PRIME_API of sonia/prime_config.hpp)
-defines = ["SONIA_PRIME_STATIC"]
+# what the headers must know of the library: that it is static (SONIA_PRIME_API of sonia/prime_config.hpp); without it
+# SONIA_PRIME_API imports from sonia-prime.dll
+defines = [{ define = "SONIA_PRIME_STATIC", when = { linkage = "static" } }]
 # WaitOnAddress of Boost.Log; the sockets of net
 link = { libraries = ["synchronization",
     { library = "ws2_32", when = { option = "features", has = "net" } }] }
@@ -127,7 +131,7 @@ libraries = ["sonia-prime-tests"]
 headers = false
 depends = ["SoniaPrime"]
 when = { not = { option = "headers-only" } }
-defines = ["SONIA_PRIME_STATIC"]
+defines = [{ define = "SONIA_PRIME_STATIC", when = { linkage = "static" } }]
 
 # the main of such a test program (applied/tests_main.cpp), which runs run_tests; apart from SoniaPrimeTests, for a
 # Boost.Test that brings a main of its own (its static library where BOOST_TEST_DYN_LINK is not defined)
@@ -138,6 +142,10 @@ headers = false
 depends = ["SoniaPrimeTests"]
 when = { not = { option = "headers-only" } }
 
-# publication builds every feature too, their dependencies included
+# publication builds the DLL (the static libraries are built wherever a tool links sonia-prime: annium's anniumc), every
+# feature too, their dependencies included
+[publish.windows]
+linkage = "dynamic"
+
 [[publish.check]]
 options = { features = ["services", "archive", "net", "io-cache", "http-default", "echo", "transceiver", "ssl", "registry", "bookkeeper", "lua", "tenger", "xmlbuilder", "icu"] }

@@ -283,6 +283,9 @@ if (WIN32)
         add_library(sonia-prime SHARED ${CORE_SOURCES} ${S}/applied/dllmain.cpp ${S}/applied/embedded.cpp)
         # the dependencies' libraries (build.lua), and WaitOnAddress of Boost.Log; the sockets come by #pragma comment
         target_link_libraries(sonia-prime PRIVATE sonia-prime-lib ${SONIA_DEPENDENCY_LIBRARIES} synchronization)
+        # scoped_services.cpp (in sonia-prime-lib, compiled with SONIA_PRIME_STATIC) must not register the prime bundle
+        # itself when the DLL holds it: prime_bundle and environment are not exported from the DLL
+        set_source_files_properties(${S}/applied/scoped_services.cpp PROPERTIES COMPILE_DEFINITIONS SONIA_NO_PRIME_BUNDLE)
     else()
         add_library(sonia-prime STATIC ${CORE_SOURCES})
     endif()

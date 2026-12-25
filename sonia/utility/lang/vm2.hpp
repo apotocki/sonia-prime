@@ -36,6 +36,8 @@ public:
     optional<size_t> call_stack_pop();
     void call_stack_push(size_t addr);
     void stack_pop();
+
+    void on_backward_jump(); // optional, see runner::back
 }
 */
 
@@ -872,15 +874,30 @@ struct runner
 
     inline void operator()(identity_type<op::noop>, ContextT &, size_t) const {}
 
-    inline size_t operator()(identity_type<op::jmp>, ContextT&, size_t /*address*/, size_t jmp_address, size_t) const { return jmp_address; }
-    inline size_t operator()(identity_type<op::jmpp>, ContextT&, size_t address, size_t jmp_offset, size_t /*next*/) const { return address + jmp_offset; }
-    inline size_t operator()(identity_type<op::jmpn>, ContextT&, size_t address, size_t jmp_offset, size_t /*next*/) const { return address - jmp_offset; }
+    // The target of a jump that goes back. A context can have the optional hook `on_backward_jump()`, called before such a
+    // jump (a conditional one: only if it is taken): every loop makes one per turn, so the hook can count the turns or end
+    // the run with an exception. A context without the hook pays nothing.
+    static inline size_t back(ContextT& ctx, size_t target)
+    {
+        if constexpr (requires { ctx.on_backward_jump(); }) ctx.on_backward_jump();
+        return target;
+    }
 
-    inline size_t operator()(identity_type<op::jg>, ContextT& ctx, size_t /*address*/, size_t jmp_address, size_t next_address) const
+    // the target of a jump by an absolute address, which can go either way
+    static inline size_t absolute(ContextT& ctx, size_t address, size_t target)
+    {
+        return target <= address ? back(ctx, target) : target;
+    }
+
+    inline size_t operator()(identity_type<op::jmp>, ContextT& ctx, size_t address, size_t jmp_address, size_t) const { return absolute(ctx, address, jmp_address); }
+    inline size_t operator()(identity_type<op::jmpp>, ContextT&, size_t address, size_t jmp_offset, size_t /*next*/) const { return address + jmp_offset; }
+    inline size_t operator()(identity_type<op::jmpn>, ContextT& ctx, size_t address, size_t jmp_offset, size_t /*next*/) const { return back(ctx, address - jmp_offset); }
+
+    inline size_t operator()(identity_type<op::jg>, ContextT& ctx, size_t address, size_t jmp_address, size_t next_address) const
     {
         bool condition = ctx.is_positive(ctx.stack_back());
         ctx.stack_pop();
-        return condition ? jmp_address : next_address;
+        return condition ? absolute(ctx, address, jmp_address) : next_address;
     }
 
     inline size_t operator()(identity_type<op::jgp>, ContextT& ctx, size_t address, size_t jmp_offset, size_t next_address) const
@@ -894,14 +911,14 @@ struct runner
     {
         bool condition = ctx.is_positive(ctx.stack_back());
         ctx.stack_pop();
-        return condition ? (address - jmp_offset) : next_address;
+        return condition ? back(ctx, address - jmp_offset) : next_address;
     }
 
-    inline size_t operator()(identity_type<op::jge>, ContextT& ctx, size_t /*address*/, size_t jmp_address, size_t next_address) const
+    inline size_t operator()(identity_type<op::jge>, ContextT& ctx, size_t address, size_t jmp_address, size_t next_address) const
     {
         bool condition = ctx.is_negative(ctx.stack_back());
         ctx.stack_pop();
-        return condition ? next_address : jmp_address;
+        return condition ? next_address : absolute(ctx, address, jmp_address);
     }
 
     inline size_t operator()(identity_type<op::jgep>, ContextT& ctx, size_t address, size_t jmp_offset, size_t next_address) const
@@ -915,14 +932,14 @@ struct runner
     {
         bool condition = ctx.is_negative(ctx.stack_back());
         ctx.stack_pop();
-        return condition ? next_address : (address - jmp_offset);
+        return condition ? next_address : back(ctx, address - jmp_offset);
     }
 
-    inline size_t operator()(identity_type<op::jl>, ContextT& ctx, size_t /*address*/, size_t jmp_address, size_t next_address) const
+    inline size_t operator()(identity_type<op::jl>, ContextT& ctx, size_t address, size_t jmp_address, size_t next_address) const
     {
         bool condition = ctx.is_negative(ctx.stack_back());
         ctx.stack_pop();
-        return condition ? jmp_address : next_address;
+        return condition ? absolute(ctx, address, jmp_address) : next_address;
     }
 
     inline size_t operator()(identity_type<op::jlp>, ContextT& ctx, size_t address, size_t jmp_offset, size_t next_address) const
@@ -936,14 +953,14 @@ struct runner
     {
         bool condition = ctx.is_negative(ctx.stack_back());
         ctx.stack_pop();
-        return condition ? (address - jmp_offset) : next_address;
+        return condition ? back(ctx, address - jmp_offset) : next_address;
     }
 
-    inline size_t operator()(identity_type<op::jle>, ContextT& ctx, size_t /*address*/, size_t jmp_address, size_t next_address) const
+    inline size_t operator()(identity_type<op::jle>, ContextT& ctx, size_t address, size_t jmp_address, size_t next_address) const
     {
         bool condition = ctx.is_positive(ctx.stack_back());
         ctx.stack_pop();
-        return condition ? next_address : jmp_address;
+        return condition ? next_address : absolute(ctx, address, jmp_address);
     }
 
     inline size_t operator()(identity_type<op::jlep>, ContextT& ctx, size_t address, size_t jmp_offset, size_t next_address) const
@@ -957,14 +974,14 @@ struct runner
     {
         bool condition = ctx.is_positive(ctx.stack_back());
         ctx.stack_pop();
-        return condition ? next_address : (address - jmp_offset);
+        return condition ? next_address : back(ctx, address - jmp_offset);
     }
 
-    inline size_t operator()(identity_type<op::jne>, ContextT& ctx, size_t /*address*/, size_t jmp_address, size_t next_address) const
+    inline size_t operator()(identity_type<op::jne>, ContextT& ctx, size_t address, size_t jmp_address, size_t next_address) const
     {
         bool condition = ctx.is_zero(ctx.stack_back());
         ctx.stack_pop();
-        return condition ? next_address : jmp_address;
+        return condition ? next_address : absolute(ctx, address, jmp_address);
     }
 
     inline size_t operator()(identity_type<op::jnep>, ContextT& ctx, size_t address, size_t jmp_offset, size_t next_address) const
@@ -978,14 +995,14 @@ struct runner
     {
         bool condition = ctx.is_zero(ctx.stack_back());
         ctx.stack_pop();
-        return condition ? next_address : (address - jmp_offset);
+        return condition ? next_address : back(ctx, address - jmp_offset);
     }
 
-    inline size_t operator()(identity_type<op::je>, ContextT& ctx, size_t /*address*/, size_t jmp_address, size_t next_address) const
+    inline size_t operator()(identity_type<op::je>, ContextT& ctx, size_t address, size_t jmp_address, size_t next_address) const
     {
         bool condition = ctx.is_zero(ctx.stack_back());
         ctx.stack_pop();
-        return condition ? jmp_address : next_address;
+        return condition ? absolute(ctx, address, jmp_address) : next_address;
     }
 
     inline size_t operator()(identity_type<op::jep>, ContextT& ctx, size_t address, size_t jmp_offset, size_t next_address) const
@@ -999,7 +1016,7 @@ struct runner
     {
         bool condition = ctx.is_zero(ctx.stack_back());
         ctx.stack_pop();
-        return condition ? (address - jmp_offset) : next_address;
+        return condition ? back(ctx, address - jmp_offset) : next_address;
     }
 
     inline void operator()(identity_type<op::cmp>, ContextT& ctx, size_t) const

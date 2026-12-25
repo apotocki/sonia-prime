@@ -28,6 +28,7 @@ set (MAIN_TESTS
     utf_test
     compound_cvt_test
     base64_test
+    blob_test
     bang_test
 )
 

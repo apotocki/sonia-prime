@@ -794,7 +794,7 @@ inline blob_result reference_blob_result(blob_result const& br, bool allocate = 
 
 // A blob_reference pointing directly at a raw scalar of type `elem_type` (e.g. a packed
 // array/tuple element), rather than at another blob_result. Always a live alias -- never
-// allocate/pin this: an interior pointer isn't a valid blob_manager key (keyed on buffer start),
+// allocate/pin this: an interior pointer has no reference counter in front of it (see blob_header),
 // and blob_result_allocate() refuses raw refs outright (see invocation.cpp).
 [[nodiscard]]
 inline blob_result raw_reference_blob_result(void const* raw_ptr, blob_type elem_type, uint32_t elem_size)

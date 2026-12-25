@@ -8,10 +8,6 @@
 
 namespace sonia::fibers {
 
-BOOST_NOINLINE SONIA_PRIME_API context_initializer::context_descriptor* context_initializer::get_descriptor() noexcept {
-    return &context_descriptor_;
-}
-
 context_initializer::~context_initializer()
 {
     context_descriptor* pd = get_descriptor();
@@ -31,6 +27,13 @@ thread_local context_initializer::context_descriptor context_initializer::contex
 
 // to free resources
 thread_local static context_initializer ctx_initializer;
+
+BOOST_NOINLINE SONIA_PRIME_API context_initializer::context_descriptor* context_initializer::get_descriptor() noexcept {
+    // A thread may leave out the initialization of a thread_local variable that it doesn't use (GCC and Clang do), and
+    // then never calls its destructor: a thread that isn't the main one used to leak its main context and scheduler.
+    [[maybe_unused]] context_initializer volatile* used = &ctx_initializer;
+    return &context_descriptor_;
+}
 
 
 //void clean()

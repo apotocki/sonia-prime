@@ -5,91 +5,89 @@
 #include "sonia/config.hpp"
 #include "invocation.hpp"
 #include "sonia/singleton.hpp"
-#include "sonia/shared_ptr.hpp"
-#include "sonia/concurrency.hpp"
 #include "sonia/logger/logger.hpp"
 
-#include <unordered_map>
+#include <atomic>
+#include <cstddef>
+#include <new>
 
-namespace sonia::invocation {
+namespace {
 
-constexpr bool invocation_debug = true;
-
-class blob_manager : public singleton
+// Stands in front of the payload of every block that blob_result_allocate makes (the only place that sets
+// blob_result::need_unpin). Its size is a multiple of the largest fundamental alignment, so the payload has the
+// alignment that `new uint8_t[]` gives.
+struct alignas(std::max_align_t) blob_header
 {
-    using blob_storage = shared_ptr<uint8_t>;// , shared_ptr<sonia::invocation::invocable >> ;
-    /*
-    struct address_retriever_visitor : static_visitor<const void*>
-    {
-        address_retriever_visitor() = default;
-        template <typename T>
-        inline const void* operator()(T const& obj) const noexcept { return obj.get(); }
-    };
-    */
+    static constexpr uint32_t alive = 0xb10bc0de, released = 0xdeadb10b;
 
-public:
-    ~blob_manager()
+    std::atomic<uint32_t> magic{ alive }; // catches an address that isn't a block's, or a block that is released already
+    std::atomic<uint32_t> refs{ 1 };
+
+    uint8_t* payload() noexcept { return reinterpret_cast<uint8_t*>(this + 1); }
+
+    // nullptr (and a record in the log) if the blob doesn't refer to a living block
+    static blob_header* of(blob_result const& b, char const* operation) noexcept
     {
-        if (!blobs_.empty()) {
-            GLOBAL_LOG_ERROR() << "BLOB LEAKS: " << blobs_.size();
-        }
+        // const_cast: the payload of a block is always mutable
+        auto* h = static_cast<blob_header*>(const_cast<void*>(b.data.bp.payload_ptr)) - 1;
+        if (h->magic.load(std::memory_order_relaxed) == alive) [[likely]] return h;
+        report_unknown(b, operation);
+        return nullptr;
     }
 
-    void pin(blob_storage pval)
+    static BOOST_NOINLINE void report_unknown(blob_result const& b, char const* operation) noexcept
     {
-        //const void* ptr = apply_visitor(address_retriever_visitor{}, pval);
-        const void* ptr = pval.get();
-        lock_guard guard(blobs_mtx_);
-        auto it = blobs_.find(ptr);
-        if (it != blobs_.end()) {
-            ++it->second.second;
-            GLOBAL_LOG_TRACE() << "addref for the blob at: " << std::hex << (uint64_t)ptr;
-        } else {
-            blobs_.insert(it, std::pair{ ptr, std::pair{std::move(pval), 1}});
-            GLOBAL_LOG_TRACE() << "a new blob was pinned at: " << std::hex << (uint64_t)ptr;
-        }
+        try {
+            GLOBAL_LOG_ERROR() << "a blob was not found for " << operation << " at: 0x" << std::hex << reinterpret_cast<uintptr_t>(b.data.bp.payload_ptr);
+        } catch (...) {}
     }
-
-    void addref(blob_result* b)
-    {
-        lock_guard guard(blobs_mtx_);
-        auto it = blobs_.find(b->data.bp.payload_ptr);
-        if (it != blobs_.end()) {
-            ++it->second.second;
-            GLOBAL_LOG_TRACE() << "addref for the blob at: " << std::hex << (uint64_t)b->data.bp.payload_ptr;
-        } else {
-            GLOBAL_LOG_TRACE() << "a blob was not found for pinning at: " << std::hex << (uint64_t)b->data.bp.payload_ptr;
-        }
-    }
-
-    optional<blob_storage> releaseref(blob_result* b) noexcept(!(sonia_is_debug || invocation_debug))
-    {
-        lock_guard guard(blobs_mtx_);
-        auto it = blobs_.find(b->data.bp.payload_ptr);
-        if (it != blobs_.end()) {
-            GLOBAL_LOG_TRACE() << "a blob was unpinned at: " << std::hex << (uint64_t)b->data.bp.payload_ptr;
-            if (--it->second.second == 0) {
-                blob_storage st = std::move(it->second.first);
-                blobs_.erase(it);
-                GLOBAL_LOG_TRACE() << "a blob_storage was released at: " << std::hex << (uint64_t)b->data.bp.payload_ptr;
-                return st;
-            }
-        } else if constexpr (sonia_is_debug || invocation_debug) {
-            THROW_INTERNAL_ERROR("a blob was not found for unpinning at: 0x%1$llx"_fmt %
-                 static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(b->data.bp.payload_ptr)));
-        } else {
-            GLOBAL_LOG_ERROR() << "a blob '" << *b << "' was not found for unpinning at: " << std::hex << (uint64_t)b->data.bp.payload_ptr;
-            //THROW_INTERNAL_ERROR("a blob was not found for unpinning %1%"_fmt % *b);
-        }
-        return nullopt;
-    }
-
-private:
-    mutable fibers::mutex blobs_mtx_;
-    std::unordered_map<const void*, std::pair<blob_storage, uint32_t>> blobs_; // start of blob -> {blob, pin count}
 };
 
+// The number of the living blocks: changed when a block is made or freed, not by the copies of a value.
+std::atomic<int64_t> living_blocks{ 0 };
+
+// Reports the blocks that nobody has released when the services are closed, in every build: there can be no other leak
+// detector on the machine.
+class blob_leak_reporter : public sonia::singleton
+{
+    static inline std::atomic<bool> registered_{ false };
+
+public:
+    blob_leak_reporter() { registered_.store(true, std::memory_order_relaxed); }
+
+    ~blob_leak_reporter() override
+    {
+        registered_.store(false, std::memory_order_relaxed); // the services can be started again
+        if (int64_t count = living_blocks.load(std::memory_order_relaxed); count > 0) {
+            GLOBAL_LOG_ERROR() << "BLOB LEAKS: " << count;
+        }
+    }
+
+    // called for every new block; the services are asked only once
+    static void ensure()
+    {
+        if (!registered_.load(std::memory_order_relaxed)) [[unlikely]] {
+            sonia::as_singleton<blob_leak_reporter>();
+        }
+    }
+};
+
+blob_header* new_block(size_t size)
+{
+    blob_leak_reporter::ensure();
+    auto* h = new (::operator new(sizeof(blob_header) + size)) blob_header;
+    living_blocks.fetch_add(1, std::memory_order_relaxed);
+    return h;
 }
+
+void delete_block(blob_header* h) noexcept
+{
+    h->magic.store(blob_header::released, std::memory_order_relaxed);
+    ::operator delete(h);
+    living_blocks.fetch_sub(1, std::memory_order_relaxed);
+}
+
+} // anonymous namespace
 
 // allocates only top level array!!!
 void blob_result_allocate(blob_result * b, bool no_inplace)
@@ -103,7 +101,8 @@ void blob_result_allocate(blob_result * b, bool no_inplace)
     void const* ptr;
     uint32_t sz;
     if (b->inplace_size) {
-        if (!no_inplace) return; // already inplace
+        // already inplace; a small bigint or decimal has another layout there than out of line, so it has to stay
+        if (!no_inplace || b->type == blob_type::bigint || b->type == blob_type::decimal) return;
         inplace_buffer = *b;
         ptr = inplace_buffer.data.ui8array;
         sz = b->inplace_size;
@@ -120,13 +119,14 @@ void blob_result_allocate(blob_result * b, bool no_inplace)
             std::memcpy(b->data.ui8array, ptr, sz);
         }
     } else {
-        sonia::shared_ptr<uint8_t> data(new uint8_t[sz], [](uint8_t* p) { delete[] p; });
-        if (b->data.bp.payload_ptr) {
-            std::memcpy(data.get(), ptr, sz);
+        uint8_t* data = new_block(sz)->payload();
+        if (ptr) {
+            std::memcpy(data, ptr, sz);
         }
-        b->data.bp.payload_ptr = data.get();
+        b->data.bp.payload_ptr = data;
+        b->data.bp.size = sz;
+        b->inplace_size = 0;
         b->need_unpin = 1;
-        sonia::as_singleton<sonia::invocation::blob_manager>()->pin(std::move(data));
     }
     // elements should be pinned by callee
     /*
@@ -139,8 +139,9 @@ void blob_result_allocate(blob_result * b, bool no_inplace)
 
 void blob_result_pin(blob_result * b)
 {
-    if (b->need_unpin) {
-        sonia::as_singleton<sonia::invocation::blob_manager>()->addref(b);
+    if (!b->need_unpin) return;
+    if (blob_header* h = blob_header::of(*b, "pinning"); h) [[likely]] {
+        h->refs.fetch_add(1, std::memory_order_relaxed); // the caller has a reference, so the block can't go away here
     }
 }
 
@@ -148,15 +149,21 @@ void blob_result_unpin(blob_result * b)
 {
     try {
         if (b->need_unpin) {
-            auto optst = sonia::as_singleton<sonia::invocation::blob_manager>()->releaseref(b);
+            blob_header* h = blob_header::of(*b, "unpinning");
             b->need_unpin = 0;
-            if (optst) {
-                if (b->type == blob_type::object) {
-                    reinterpret_cast<sonia::invocation::object*>((*optst).get())->~object();
-                } else if (b->type == blob_type::tuple || b->type == blob_type::blob_reference) {
-                    blob_result* pblob = mutable_data_of<blob_result>(*b), * epblob = pblob + array_size_of<blob_result>(*b);
-                    for (; pblob != epblob; blob_result_unpin(pblob++));
-                }
+            // acq_rel: what the other threads did to the value comes before its destruction
+            if (!h || h->refs.fetch_sub(1, std::memory_order_acq_rel) != 1) return;
+            struct block_guard
+            {
+                blob_header* h;
+                ~block_guard() { delete_block(h); }
+            } guard{ h };
+            // the destructor of an object may release other blobs, no lock is held here
+            if (b->type == blob_type::object) {
+                reinterpret_cast<sonia::invocation::object*>(h->payload())->~object();
+            } else if (b->type == blob_type::tuple || b->type == blob_type::blob_reference) {
+                blob_result* pblob = mutable_data_of<blob_result>(*b), * epblob = pblob + array_size_of<blob_result>(*b);
+                for (; pblob != epblob; blob_result_unpin(pblob++));
             }
         } else if (b->type == blob_type::object) {
             mutable_data_of<sonia::invocation::object>(*b)->~object();

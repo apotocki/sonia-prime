@@ -9,8 +9,8 @@
 api = 1
 library = "sonia-prime"
 name = "sonia-prime"
-version = "0.1.3"
-revision = 3
+version = "0.1.4"
+revision = 1
 license = "GPL-3.0-only"
 license-files = ["LICENSE"]
 homepage = "https://github.com/apotocki/sonia-prime"
@@ -27,7 +27,7 @@ cxx-standard = ">= 23"
 # version 0.0.0 stands for "never published": the first publication is VERSION.0.
 [source]
 git = "https://github.com/apotocki/sonia-prime"
-commit = "73f686e8bd0142a1d7c91116cf366b1de6f9cd1b"
+commit = "1cbf3a6eb6b0cbead8c3b31ecf463fab74d3768d"
 
 [platforms]
 supported = ["windows"]

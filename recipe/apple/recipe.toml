@@ -4,12 +4,18 @@
 # features adds the parts the consumers need (the prime bundle and its services, net, archives, Lua, SSL, ...), as the
 # NO_* switches of projects/cmake do. With the option headers-only nothing is built: the headers alone, for a static
 # library compiled against them whose consumer links the core itself. The Apple variant; recipe/windows, recipe/linux,
-# recipe/android and recipe/apple differ only in [platforms] (and the privacy manifest of Apple).
+# recipe/android and recipe/apple differ only in [platforms] (and the privacy manifest of Apple); Android's has no Angel.
+#
+# Angel, the console host of sonia-prime's services (applied/macos_console.cpp), which runs Tenger templates among
+# others, is the program of the recipe as a tool: `[tool-deps.sonia-prime]` with `deliver = ["angel"]` and
+# `options = { angel = true, features = [...] }`. It is linked statically with the library of the tool slice, so it has
+# the services of the features asked for (services at least; tenger, with lua and xmlbuilder, for the templates).
+# Without the option a tool that links sonia-prime (annium's anniumc) builds the library alone.
 [recipe]
 api = 1
 library = "sonia-prime"
 name = "sonia-prime"
-version = "0.1.4"
+version = "0.1.5"
 revision = 1
 license = "GPL-3.0-only"
 license-files = ["LICENSE"]
@@ -25,7 +31,10 @@ cxx-standard = ">= 23"
 # version 0.0.0 stands for "never published": the first publication is VERSION.0.
 [source]
 git = "https://github.com/apotocki/sonia-prime"
-commit = "1cbf3a6eb6b0cbead8c3b31ecf463fab74d3768d"
+commit = "3cadd9a97a9034b74c88bf7d52f66bed093081ba"
+
+[tool]
+programs = [{ program = "angel", when = { option = "angel" } }]
 
 [platforms]
 supported = ["ios", "iossim", "macosx"]
@@ -41,7 +50,12 @@ type = "list"
 values = ["services", "archive", "net", "io-cache", "http-default", "echo", "transceiver", "ssl", "registry", "bookkeeper", "lua", "tenger", "xmlbuilder", "icu"]
 default = []
 additive = true
-doc = "The parts of sonia-prime built into its library besides the core (fibers, services, logging, invocation, JSON, MVVM), as the NO_* switches of projects/cmake choose them; a consumer asks for those it needs, the requests are united. services: the prime bundle (prime_bundle) with the services scheduler and auth, the schedulers, parameters, files; archive: the tar and archive iterators (zlib, bzip2, LZMA); net (needs services): uri, sockets, HTTP, the services io, net-server, http-server, http-static and http-auth; io-cache, http-default, echo, transceiver (each needs net): those services; ssl (needs net): io-ssl with OpenSSL; registry, bookkeeper (each needs services): those services; lua: Lua, its view model and the template engine; tenger (needs lua and services): the service tenger; xmlbuilder: the XML parser, with lua also its builder of objects; icu: the environment sets ICU's data directory (its option icu-data-path) and initializes ICU. A service left out is not installed by the prime bundle. Not with headers-only."
+doc = "The parts of sonia-prime built into its library besides the core (fibers, services, logging, invocation, JSON, MVVM), as the NO_* switches of projects/cmake choose them; a consumer asks for those it needs, the requests are united. services: the prime bundle (prime_bundle) with the services scheduler and auth, the schedulers, parameters, files; archive: the tar and archive iterators (zlib, bzip2, LZMA); net (needs services): uri, sockets, HTTP, the services io, net-server, http-server, http-static and http-auth; io-cache, http-default, echo, transceiver (each needs net): those services; ssl (needs net): io-ssl with OpenSSL; registry, bookkeeper (each needs services): those services; lua: Lua, its view model and the template engine; tenger (needs lua, services and xmlbuilder): the service tenger; xmlbuilder: the XML parser, with lua also its builder of objects; icu: the environment sets ICU's data directory (its option icu-data-path) and initializes ICU. A service left out is not installed by the prime bundle. Not with headers-only."
+
+[options.angel]
+type = "bool"
+default = false
+doc = "Angel, the console host of sonia-prime's services, as the program of the recipe's tool slice (deliver = [\"angel\"]). It runs the services of the option features, of which it needs services; tenger, with lua and xmlbuilder, for Tenger templates. It changes nothing where sonia-prime is a library."
 
 # the headers include Boost's, numetron's (with the defines of its product), dataforge's and lexertl's (the JSON, XML
 # and template parsers); the core links Boost's libraries (random: the digest authentication of the feature net)
@@ -118,6 +132,6 @@ apple = { privacy-manifest = "PrivacyInfo.xcprivacy" }
 # an app into one image, where its run_tests and main would meet the init_unit_test_suite and main of Boost.Test's own
 # libraries (test_exec_monitor, prg_exec_monitor; otok-toml.md 4.5); a test program on macOS takes Boost.Test's main.
 
-# publication builds every feature too, their dependencies included
+# publication builds every feature too, their dependencies included (as a library: not Angel)
 [[publish.check]]
 options = { features = ["services", "archive", "net", "io-cache", "http-default", "echo", "transceiver", "ssl", "registry", "bookkeeper", "lua", "tenger", "xmlbuilder", "icu"] }

@@ -5,6 +5,8 @@
 -- dependencies those bring (zlib, bzip2, LZMA, OpenSSL, Lua, ICU; zlib's are the system's where the recipe has none).
 -- On Windows the core is sonia-prime and sonia-prime-lib (CMakeLists.txt), and with the dynamic linkage sonia-prime is
 -- a DLL linked with the libraries of the dependencies.
+-- In the tool slice, with the option angel, CMakeLists.txt builds the program angel too (not on Android, whose recipe
+-- has no such option: nothing runs on it at build time).
 -- The same file in recipe/windows, recipe/linux, recipe/android and recipe/apple: keep them identical.
 
 -- build_config.hpp: the build's name and revision (BUILD_ID), which a bundle of the consumer's reports too (efs-core's
@@ -26,7 +28,7 @@ end
 local feature_requires = {
     net = { "services" }, ["io-cache"] = { "net" }, ["http-default"] = { "net" }, echo = { "net" },
     transceiver = { "net" }, ssl = { "net" }, registry = { "services" }, bookkeeper = { "services" },
-    tenger = { "lua", "services" },
+    tenger = { "lua", "services", "xmlbuilder" },
 }
 
 -- the features asked for, checked: what each needs is there
@@ -44,11 +46,26 @@ local function check_features(slice, options)
     return features
 end
 
+-- whether this slice builds Angel (recipe.toml, [tool] programs), checked: it hosts the services of the prime bundle,
+-- those of the features asked for
+local function builds_angel(slice, options)
+    if not (slice.is_tool and options.angel) then return false end
+    if slice.linkage == "dynamic" then error("sonia-prime: Angel is linked statically, without sonia-prime.dll") end
+    for _, name in ipairs(options.features) do
+        if name == "services" then return true end
+    end
+    error("sonia-prime: Angel needs the feature services, and those of the services it is to run "
+        .. "(features = [\"services\", \"lua\", \"xmlbuilder\", \"tenger\", ...])")
+end
+
 function build(slice, options, deps)
     local include = install_headers(slice)
     if options["headers-only"] then
         if #options.features > 0 then
             error("sonia-prime: the features are parts of the library, which headers-only does not build")
+        end
+        if slice.is_tool and options.angel then
+            error("sonia-prime: Angel is linked with the library, which headers-only does not build")
         end
         return { libraries = {}, headers = include }
     end
@@ -71,13 +88,15 @@ function build(slice, options, deps)
         end
     end
     local dynamic = slice.linkage == "dynamic"
+    local angel = builds_angel(slice, options)
     otok.cmake{ source = slice.recipe, defines = {
         SONIA_SOURCE = slice.source,
         SONIA_DEPENDENCY_INCLUDES = table.concat(includes, ";"),
         SONIA_FEATURES = table.concat(features, ";"),
         SONIA_FEATURE_INCLUDES = table.concat(feature_includes, ";"),
         SONIA_DYNAMIC = dynamic,
-        SONIA_DEPENDENCY_LIBRARIES = dynamic and table.concat(dependency_libraries, ";") or "",
+        SONIA_ANGEL = angel,
+        SONIA_DEPENDENCY_LIBRARIES = (dynamic or angel) and table.concat(dependency_libraries, ";") or "",
         SONIA_BOOST_DYNAMIC = deps.boost.linkage == "dynamic",
         CMAKE_POSITION_INDEPENDENT_CODE = slice.os ~= "windows",
     } }
@@ -89,7 +108,11 @@ function build(slice, options, deps)
         core = { link = core, runtime = otok.glob("bin/sonia-prime.dll", slice.prefix)[1],
             symbols = otok.glob("bin/sonia-prime.pdb", slice.prefix)[1] }
     end
-    return { libraries = { ["sonia-prime"] = core, ["sonia-prime-lib"] = library("sonia-prime-lib"),
+    local result = { libraries = { ["sonia-prime"] = core, ["sonia-prime-lib"] = library("sonia-prime-lib"),
         ["sonia-prime-tests"] = library("sonia-prime-tests"), ["sonia-prime-tests-main"] = library("sonia-prime-tests-main") },
         headers = include }
+    if angel then
+        result.programs = { angel = slice.prefix .. "/bin/angel" .. (slice.os == "windows" and ".exe" or "") }
+    end
+    return result
 end

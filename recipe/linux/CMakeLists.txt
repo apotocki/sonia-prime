@@ -8,7 +8,9 @@
 # locator, the environment and its services, invocation, the fibers' shared context), and sonia-prime-lib, the rest,
 # which every module links itself; with SONIA_DYNAMIC (build.lua: the dynamic linkage) sonia-prime is sonia-prime.dll,
 # which an executable and its DLLs share. Beside them the static libraries sonia-prime-tests, the Boost.Test runner of
-# sonia's tests (applied/tests_external.cpp), and sonia-prime-tests-main, its main (applied/tests_main.cpp).
+# sonia's tests (applied/tests_external.cpp), and sonia-prime-tests-main, its main (applied/tests_main.cpp). With
+# SONIA_ANGEL (build.lua: the tool slice with the option angel) also the program angel, the console host of the services
+# (applied/*_console.cpp), linked with the static libraries of the core and of the dependencies.
 # The same file in recipe/windows, recipe/linux, recipe/android and recipe/apple: keep them identical.
 cmake_minimum_required(VERSION 3.25)
 project(sonia-prime LANGUAGES C CXX)
@@ -306,6 +308,29 @@ if (NOT APPLE)
     # the test cases register themselves (BOOST_AUTO_TEST_CASE): no all_tests_registrar() of the consumer's
     target_compile_definitions(sonia-prime-tests PRIVATE AUTO_TEST_REGISTRATION)
     list(APPEND TARGETS sonia-prime-tests sonia-prime-tests-main)
+endif()
+if (SONIA_ANGEL)
+    if (WIN32)
+        add_executable(angel ${S}/applied/win_console.cpp)
+        # as the products of recipe.toml, and the certificate store of OpenSSL
+        set(_angel_system synchronization ws2_32 crypt32)
+    elseif (APPLE)
+        add_executable(angel ${S}/applied/macos_console.cpp)
+        set(_angel_system z)
+    else()
+        add_executable(angel ${S}/applied/linux_console.cpp)
+        find_package(Threads REQUIRED)
+        set(_angel_system Threads::Threads ${CMAKE_DL_LIBS} rt)
+        target_link_options(angel PRIVATE -static-libstdc++ -static-libgcc)
+    endif()
+    # GNU ld looks through an archive once: one group of all, whatever their order (the other linkers need none)
+    if (WIN32 OR APPLE)
+        target_link_libraries(angel PRIVATE ${CORE_TARGETS} ${SONIA_DEPENDENCY_LIBRARIES} ${_angel_system})
+    else()
+        target_link_libraries(angel PRIVATE -Wl,--start-group ${CORE_TARGETS} ${SONIA_DEPENDENCY_LIBRARIES}
+            -Wl,--end-group ${_angel_system})
+    endif()
+    list(APPEND TARGETS angel)
 endif()
 foreach (target ${TARGETS})
     # the checkout's root for build_config.hpp (bundle.cpp, environment.cpp); the dependencies' headers (Boost,
